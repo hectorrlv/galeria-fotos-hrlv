@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { firebaseConfig } from '../firebase/config.js';
+import { isAdminPath } from '../navigation/admin-boundary.js';
 
 type MeasurementChoice = 'granted' | 'denied';
 type AnalyticsWindow = Window & {
@@ -44,6 +45,10 @@ function activateMeasurement(id: string) {
     queue.push(arguments);
   };
 
+  const referrer = document.referrer ? new URL(document.referrer) : null;
+  const isAdminReferrer =
+    referrer?.origin === location.origin && isAdminPath(referrer.pathname);
+
   gtag('consent', 'default', { ...adsDenied, analytics_storage: 'granted' });
   gtag('js', new Date());
   gtag('config', id, {
@@ -51,6 +56,7 @@ function activateMeasurement(id: string) {
     allow_ad_personalization_signals: false,
     cookie_domain: 'none',
     page_location: location.origin + location.pathname,
+    ...(isAdminReferrer ? { page_referrer: referrer.origin + '/' } : {}),
   });
 
   const script = document.createElement('script');
@@ -117,7 +123,7 @@ export class GalleryMeasurement extends LitElement {
   private editing = false;
 
   private get canMeasure() {
-    return supported && !/^\/admin(?:\/|$)/i.test(location.pathname);
+    return supported && !isAdminPath(location.pathname);
   }
 
   connectedCallback() {
