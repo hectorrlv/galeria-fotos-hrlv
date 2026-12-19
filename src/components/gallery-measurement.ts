@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { firebaseConfig } from '../firebase/config.js';
 import { isAdminPath } from '../navigation/admin-boundary.js';
+import { albumPath } from '../navigation/routes.js';
 
 type MeasurementChoice = 'granted' | 'denied';
 type AnalyticsWindow = Window & {
@@ -29,7 +30,33 @@ const adsDenied = {
   ad_personalization: 'denied',
 };
 
+export const measurementEnabledEvent = 'gallery-measurement-enabled';
+type SendMeasurement = (...args: unknown[]) => void;
+let sendMeasurement: SendMeasurement | undefined;
 let tagLoaded = false;
+
+// Accept only published album slugs from the current public route.
+export function trackAlbumOpen(slug: string): boolean {
+  const path = albumPath(slug);
+  if (
+    !supported ||
+    location.protocol !== 'https:' ||
+    !measurementId ||
+    !sendMeasurement ||
+    Reflect.get(window, `ga-disable-${measurementId}`) !== false ||
+    readChoice() === 'denied' ||
+    location.pathname !== path
+  ) {
+    return false;
+  }
+
+  sendMeasurement('event', 'album_open', {
+    send_to: measurementId,
+    album_slug: slug,
+    page_location: location.origin + path,
+  });
+  return true;
+}
 
 function activateMeasurement(id: string) {
   if (tagLoaded) return;
@@ -44,6 +71,8 @@ function activateMeasurement(id: string) {
     // eslint-disable-next-line prefer-rest-params
     queue.push(arguments);
   };
+
+  sendMeasurement = gtag;
 
   const referrer = document.referrer ? new URL(document.referrer) : null;
   const isAdminReferrer =
@@ -130,6 +159,7 @@ export class GalleryMeasurement extends LitElement {
     super.connectedCallback();
     if (this.canMeasure && this.choice === 'granted' && measurementId) {
       activateMeasurement(measurementId);
+      window.dispatchEvent(new Event(measurementEnabledEvent));
     }
   }
 
@@ -148,6 +178,7 @@ export class GalleryMeasurement extends LitElement {
     if (choice === 'granted') {
       activateMeasurement(measurementId);
       Reflect.set(window, `ga-disable-${measurementId}`, false);
+      window.dispatchEvent(new Event(measurementEnabledEvent));
     } else if (tagLoaded) {
       Reflect.set(window, `ga-disable-${measurementId}`, true);
       if (persisted) location.reload();
