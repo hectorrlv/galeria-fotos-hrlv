@@ -2,6 +2,10 @@ import { LitElement, css, html } from 'lit';
 import '../components/album-card.js';
 import '../components/photo-viewer.js';
 import '../components/photo-like.js';
+import {
+  measurementEnabledEvent,
+  trackAlbumOpen,
+} from '../components/gallery-measurement.js';
 import { photoLikes } from '../firebase/photo-likes-service.js';
 import { GalleryRepository } from '../firebase/gallery-repository.js';
 import { albumCover, orderedPhotos, type Album } from '../models/gallery.js';
@@ -21,6 +25,8 @@ export class AlbumPage extends LitElement {
   private loading = true;
   private viewerIndex = 0;
   private unsubscribe?: () => void;
+  private measuredAlbumSlug: string | undefined;
+  private readonly onMeasurementEnabled = () => this.requestUpdate();
 
   static styles = [
     pageStyles,
@@ -200,6 +206,7 @@ export class AlbumPage extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    window.addEventListener(measurementEnabledEvent, this.onMeasurementEnabled);
     this.unsubscribe = this.repository.subscribePublicAlbums(albums => {
       this.albums = albums;
       this.loading = false;
@@ -208,13 +215,38 @@ export class AlbumPage extends LitElement {
   }
 
   disconnectedCallback() {
+    window.removeEventListener(
+      measurementEnabledEvent,
+      this.onMeasurementEnabled,
+    );
+    this.measuredAlbumSlug = undefined;
     this.unsubscribe?.();
     super.disconnectedCallback();
   }
 
+  private get currentAlbum(): Album | undefined {
+    const slug = this.decodedSlug;
+    return this.albums.find(item => item.slug === slug);
+  }
+
+  private get decodedSlug(): string {
+    try {
+      return decodeURIComponent(this.slug || 'viaje');
+    } catch {
+      return this.slug;
+    }
+  }
+
+  protected updated() {
+    if (this.measuredAlbumSlug === this.decodedSlug) return;
+    this.measuredAlbumSlug = undefined;
+    const album = this.currentAlbum;
+    if (album && trackAlbumOpen(album.slug)) this.measuredAlbumSlug = album.slug;
+  }
+
   render() {
-    const decodedSlug = decodeURIComponent(this.slug || 'viaje');
-    const album = this.albums.find(item => item.slug === decodedSlug);
+    const decodedSlug = this.decodedSlug;
+    const album = this.currentAlbum;
     if (!album) {
       return html`<div class="page">
         <section class="intro">
