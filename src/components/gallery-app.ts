@@ -11,6 +11,7 @@ import '../pages/album-page.js';
 import '../pages/albums-page.js';
 import '../pages/home-page.js';
 import '../pages/not-found-page.js';
+import './gallery-measurement.js';
 
 export class GalleryApp extends LitElement {
   private readonly routes = new GalleryRouter(this, [
@@ -252,6 +253,7 @@ export class GalleryApp extends LitElement {
       <footer>
         <span>Galería HRLV</span>
         <span>Fotografías y relatos de viaje</span>
+        <gallery-measurement></gallery-measurement>
       </footer>
       ${
         this.firebase

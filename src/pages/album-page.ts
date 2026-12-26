@@ -2,6 +2,10 @@ import { LitElement, css, html } from 'lit';
 import '../components/album-card.js';
 import '../components/photo-viewer.js';
 import '../components/photo-like.js';
+import {
+  measurementEnabledEvent,
+  trackAlbumOpen,
+} from '../components/gallery-measurement.js';
 import { photoLikes } from '../firebase/photo-likes-service.js';
 import { GalleryRepository } from '../firebase/gallery-repository.js';
 import {
@@ -45,6 +49,8 @@ export class AlbumPage extends LitElement {
   private closingHistory = false;
   private initialPlaceHandled = false;
   private unsubscribe?: () => void;
+  private measuredAlbumSlug: string | undefined;
+  private readonly onMeasurementEnabled = () => this.requestUpdate();
 
   static styles = [
     pageStyles,
@@ -349,9 +355,29 @@ export class AlbumPage extends LitElement {
     super.disconnectedCallback();
   }
 
+  private get currentAlbum(): Album | undefined {
+    const slug = this.decodedSlug;
+    return this.albums.find(item => item.slug === slug);
+  }
+
+  private get decodedSlug(): string {
+    try {
+      return decodeURIComponent(this.slug || 'viaje');
+    } catch {
+      return this.slug;
+    }
+  }
+
+  protected updated() {
+    if (this.measuredAlbumSlug === this.decodedSlug) return;
+    this.measuredAlbumSlug = undefined;
+    const album = this.currentAlbum;
+    if (album && trackAlbumOpen(album.slug)) this.measuredAlbumSlug = album.slug;
+  }
+
   render() {
-    const decodedSlug = decodeURIComponent(this.slug || 'viaje');
-    const album = this.albums.find(item => item.slug === decodedSlug);
+    const decodedSlug = this.decodedSlug;
+    const album = this.currentAlbum;
     if (!album) {
       return html`<div class="page">
         <section class=${this.loading ? 'intro cover' : 'intro'}>
