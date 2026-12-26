@@ -338,3 +338,42 @@ firebase emulators:exec --project demo-gallery-shared --only database \
 Estas pruebas rechazan direcciones de emulador que no sean locales. Cubren
 permisos, asociaciones, propagación pública, conflictos entre sesiones y
 reintentos de eliminación sin tocar servicios reales.
+
+### Rendimiento, accesibilidad y metadatos públicos (Sprint 4)
+
+- Miniaturas y portadas usan `srcset` y `sizes`, con las dimensiones de las
+  variantes existentes (640, 1600 y 2560 px en el lado mayor, sin escalar
+  originales). La cuadrícula nunca solicita la variante del visor. La portada
+  puede escoger una variante de mayor resolución cuando el dispositivo lo
+  necesita.
+- Los controles de Me gusta de la cuadrícula empiezan a observar el contador y el
+  voto únicamente al acercarse a la ventana (margen de 1000 px); el visor sigue
+  observando inmediatamente. La identidad y las operaciones de Like no cambian.
+- Los filtros usan dos columnas en pantallas estrechas. Los nombres accesibles
+  no repiten la descripción de las imágenes decorativas; la animación se reduce
+  con la preferencia del sistema. Los atajos del navegador (Ctrl/⌘ y zoom) no se
+  interceptan en el visor.
+- EXIF se carga al analizar una fotografía, no al abrir una página pública.
+- El build genera HTML específico para las rutas estables de catálogo, Acerca de
+  y estudio privado, además de metadatos compartidos seguros en el fallback
+  SPA. Los títulos, descripciones, portadas y URL canónicas de álbumes se
+  actualizan al cargar su snapshot público; un enlace `?foto=` conserva la
+  canónica del álbum. No se genera HTML de álbumes a partir de una copia
+  persistente de Firebase: después de retirar un álbum o una portada, una copia
+  estática podría seguir revelando sus datos. Los servicios sociales que no
+  ejecutan JavaScript mostrarán la vista previa genérica de la galería para
+  enlaces a álbum/foto; resolverlo requiere un mecanismo que se actualice con
+  las operaciones editoriales y se evalúa por separado.
+- Solo el workflow de producción establece `GALLERY_INDEXABLE=1`. Develop,
+  emuladores, pruebas y builds manuales por defecto entregan `noindex, nofollow`
+  desde el HTML, sin URLs en el sitemap. El documento robots permite leer esa
+  instrucción. En producción el sitemap enumera las rutas públicas estables
+  (`/`, `/albumes` y `/acerca-de`); los álbumes se descubren a través del
+  catálogo. El estudio privado conserva `noindex` y un encabezado X-Robots-Tag
+  de Hosting; estas etiquetas no son controles de acceso. No cambian las reglas
+  de Database, Storage ni autenticación.
+- Antes de un release, validar el HTML crudo y el encabezado del estudio
+  privado, comprobar las rutas con JavaScript y probar la portada y el visor en
+  móvil y escritorio. El despliegue de código y la aplicación de secciones,
+  portadas y relatos aprobados son operaciones independientes. La semilla del
+  emulador nunca se importa a producción.

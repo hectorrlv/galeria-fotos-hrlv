@@ -1,5 +1,3 @@
-import exifr from 'exifr';
-
 export interface PhotoMetadata {
   takenAt?: string;
   location?: string;
@@ -23,8 +21,9 @@ const NOMINATIM_INTERVAL_MS = 1_000;
 const sleep: Sleep = milliseconds =>
   new Promise(resolve => globalThis.setTimeout(resolve, milliseconds));
 
-const parseExif: ExifParser = file =>
-  exifr.parse(file, {
+const parseExif: ExifParser = async file => {
+  const { default: exifr } = await import('exifr');
+  return exifr.parse(file, {
     pick: [
       'DateTimeOriginal',
       'CreateDate',
@@ -36,6 +35,7 @@ const parseExif: ExifParser = file =>
     ],
     gps: true,
   }) as Promise<ExifTags | undefined>;
+};
 
 export const normalizeExifDate = (value: unknown): string | undefined => {
   if (value instanceof Date && !Number.isNaN(value.valueOf())) {

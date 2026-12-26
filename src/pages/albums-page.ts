@@ -62,7 +62,7 @@ export class AlbumsPage extends LitElement {
         font-size: 1rem;
         color: var(--color-text);
         background: var(--color-surface);
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--color-control-border, #766f60);
         border-radius: 0.35rem;
       }
 
@@ -173,7 +173,7 @@ export class AlbumsPage extends LitElement {
         font-size: 0.88rem;
         min-height: 2.75rem;
         padding: 0.5rem 0.9rem;
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--color-control-border, #766f60);
         border-radius: 0.3rem;
         color: var(--color-text);
         background: var(--color-surface);
@@ -203,7 +203,7 @@ export class AlbumsPage extends LitElement {
       .reset-filters {
         min-height: 2.75rem;
         padding: 0.5rem 1rem;
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--color-control-border, #766f60);
         border-radius: 0.25rem;
         background: var(--color-surface);
         color: var(--color-accent);
@@ -227,11 +227,16 @@ export class AlbumsPage extends LitElement {
         font-size: 0.8rem;
       }
 
+      select:focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 2px;
+      }
+
       select {
         min-width: 0;
         min-height: 2.8rem;
         padding-inline: 0.75rem;
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--color-control-border, #766f60);
         border-radius: 0.25rem;
         color: var(--color-text);
         background: var(--color-background);
@@ -244,8 +249,35 @@ export class AlbumsPage extends LitElement {
       }
 
       @media (max-width: 40rem) {
+        .page {
+          gap: 1.15rem;
+        }
+        .intro {
+          gap: 0.55rem;
+        }
+        .intro .lead {
+          font-size: 0.9rem;
+          line-height: 1.5;
+        }
+        .search-field {
+          margin-bottom: 0.65rem;
+        }
         .filters {
-          grid-template-columns: 1fr;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 0.55rem 0.65rem;
+          padding: 0.7rem;
+        }
+        select {
+          width: 100%;
+          padding-inline: 0.45rem;
+          font-size: 0.88rem;
+        }
+        .filter-summary {
+          margin-top: 0.6rem;
+          gap: 0.5rem;
+        }
+        .result-cards {
+          gap: 0.55rem;
         }
         .result-photos {
           grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -335,14 +367,15 @@ export class AlbumsPage extends LitElement {
               class="search-input"
               type="search"
               maxlength="200"
+              aria-label="Buscar en la galería"
+              aria-describedby="search-hint"
               autocomplete="off"
               placeholder="Ej. Toronto, Torre Eiffel, 2025"
               .value=${this.query}
               @input=${this.handleSearch}
             />
-            <span class="search-hint"
-              >Busca álbumes, lugares y fotografías por sus datos
-              públicos.</span
+            <span class="search-hint" id="search-hint"
+              >Busca álbumes, lugares y fotos.</span
             >
           </label>
           <div class="filters">
@@ -366,10 +399,10 @@ export class AlbumsPage extends LitElement {
                   value="date-desc"
                   ?selected=${this.sort === 'date-desc'}
                 >
-                  Viajes más recientes
+                  Más recientes
                 </option>
                 <option value="date-asc" ?selected=${this.sort === 'date-asc'}>
-                  Viajes más antiguos
+                  Más antiguos
                 </option>
               </select>
             </label>
@@ -533,15 +566,15 @@ export class AlbumsPage extends LitElement {
                     >
                       <img
                         src=${hit.photo.urls.thumbnail || hit.photo.urls.grid}
-                        alt=${photoAlt(hit.photo)}
+                        alt=""
                         loading="lazy"
                       />
                       <span class="result-title"
                         ><strong
-                          >${hit.photo.caption || hit.photo.location || 'Fotografía ' + (hit.index + 1)}</strong
+                          >${hit.photo.caption || hit.photo.location || (photoAlt(hit.photo) === 'Fotografía' ? 'Fotografía ' + (hit.index + 1) : photoAlt(hit.photo))}</strong
                         >
                         <small
-                          >${[hit.album.title, hit.sectionTitle].filter(Boolean).join(' · ')}</small
+                          >${[hit.album.title, hit.sectionTitle, 'Foto ' + (hit.index + 1)].filter(Boolean).join(' · ')}</small
                         ></span
                       >
                     </a>`,

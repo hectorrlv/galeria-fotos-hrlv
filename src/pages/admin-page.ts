@@ -237,7 +237,7 @@ export class AdminPage extends LitElement {
         max-width: 100%;
         min-height: 2.8rem;
         padding: 0.65rem 0.75rem;
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--color-control-border, #766f60);
         border-radius: 0.25rem;
         color: var(--color-text);
         background: var(--color-background);
@@ -264,7 +264,7 @@ export class AdminPage extends LitElement {
       .button {
         min-height: 2.7rem;
         padding: 0.6rem 0.9rem;
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--color-control-border, #766f60);
         border-radius: 0.25rem;
         color: var(--color-text);
         background: var(--color-surface-raised);

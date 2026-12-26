@@ -24,6 +24,9 @@ import {
   viewerEntryKey,
 } from '../navigation/routes.js';
 import type { PhotoViewer } from '../components/photo-viewer.js';
+import { ifDefined } from 'lit/directives/if-defined.js';
+import { applyPageMetadata, pageMetadata } from '../models/site-metadata.js';
+import { photoSources } from '../models/photo-sources.js';
 import { compactPageStyles, pageStyles } from './page-styles.js';
 
 export class AlbumPage extends LitElement {
@@ -49,7 +52,7 @@ export class AlbumPage extends LitElement {
     css`
       .cover {
         position: relative;
-        min-height: min(52svh, 38rem);
+        min-height: min(61svh, 42rem);
         display: grid;
         align-content: end;
         overflow: hidden;
@@ -58,7 +61,7 @@ export class AlbumPage extends LitElement {
         isolation: isolate;
       }
 
-      .cover::before,
+      .cover-image,
       .cover::after {
         position: absolute;
         inset: 0;
@@ -66,15 +69,30 @@ export class AlbumPage extends LitElement {
         content: '';
       }
 
-      .cover::before {
-        background: var(--cover-image) center / cover;
+      .cover-image {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center;
+        display: block;
+      }
+
+      .cover {
+        background: linear-gradient(135deg, #343026, #11110f);
+        box-sizing: border-box;
+      }
+
+      .cover .lead {
+        color: #f3efe5;
       }
 
       .cover::after {
         background: linear-gradient(
           to top,
           rgba(5, 5, 5, 0.95),
-          transparent 75%
+          rgba(5, 5, 5, 0.72) 35%,
+          rgba(5, 5, 5, 0.12) 75%,
+          transparent
         );
       }
 
@@ -246,6 +264,16 @@ export class AlbumPage extends LitElement {
         outline-offset: 0.2rem;
       }
 
+      @media (prefers-reduced-motion: reduce) {
+        .photo img {
+          transition: none;
+        }
+        .photo:hover img,
+        .photo:focus-visible img {
+          transform: none;
+        }
+      }
+
       .album-navigation {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -326,9 +354,9 @@ export class AlbumPage extends LitElement {
     const album = this.albums.find(item => item.slug === decodedSlug);
     if (!album) {
       return html`<div class="page">
-        <section class="intro">
+        <section class=${this.loading ? 'intro cover' : 'intro'}>
           <span class="eyebrow">Álbum</span>
-          <h1>${decodedSlug}</h1>
+          <h1>${this.loading ? 'Galería HRLV' : decodedSlug}</h1>
           <p class="lead">
             ${
               this.loading
@@ -353,14 +381,20 @@ export class AlbumPage extends LitElement {
     return html`<div class="page">
       <a class="text-link back-link" href="/albumes">← Volver a álbumes</a>
       ${this.photoMessage ? html`<p class="photo-notice" role="status">${this.photoMessage}</p>` : ''}
-      <section
-        class="cover"
-        style=${
-          cover?.urls.viewer
-            ? `--cover-image: url("${cover.urls.viewer}")`
-            : '--cover-image: linear-gradient(135deg, #343026, #11110f)'
+      <section class="cover">
+        ${
+          cover && photoSources(cover, 'hero').src
+            ? html`<img
+                class="cover-image"
+                src=${photoSources(cover, 'hero').src}
+                srcset=${ifDefined(photoSources(cover, 'hero').srcset)}
+                sizes="(min-width: 80rem) 80rem, 100vw"
+                alt=""
+                fetchpriority="high"
+                decoding="async"
+              />`
+            : ''
         }
-      >
         <div class="cover-content">
           <span class="eyebrow">${album.category || 'Viaje'}</span>
           <h1>${album.title}</h1>
@@ -520,14 +554,18 @@ export class AlbumPage extends LitElement {
         aria-label=${`Abrir fotografía ${index + 1}: ${photoAlt(photo)}`}
       >
         <img
-          src=${photo.urls.grid}
-          alt=${photoAlt(photo)}
+          src=${photoSources(photo).src}
+          srcset=${ifDefined(photoSources(photo).srcset)}
+          sizes="(max-width: 44rem) calc(100vw - 2rem), (max-width: 70rem) 45vw, 30vw"
+          alt=""
           loading="lazy"
+          decoding="async"
           width=${photo.width}
           height=${photo.height}
         />
       </button>
       <photo-like
+        .deferred=${true}
         .photoId=${photo.id}
         .albumId=${albumId}
         .service=${this.likesService}
@@ -536,6 +574,11 @@ export class AlbumPage extends LitElement {
   }
 
   protected updated() {
+    const album = this.albums.find(
+      item => albumPath(item.slug) === location.pathname,
+    );
+    if (this.isAlbumRoute())
+      applyPageMetadata(pageMetadata(location.pathname, album));
     this.syncPhotoFromLocation();
     // A link opened in a new tab can include a place hash. Shadow DOM anchors
     // need explicit focus/scroll after Firebase has supplied the album.

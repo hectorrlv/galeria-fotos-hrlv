@@ -4,7 +4,8 @@ import {
   albumCollection,
   MEXICO_COLLECTIONS,
 } from '../models/album-editorial.js';
-import { photoAlt } from '../models/photo-alt.js';
+import { ifDefined } from 'lit/directives/if-defined.js';
+import { photoSources } from '../models/photo-sources.js';
 import { albumPath } from '../navigation/routes.js';
 
 export class AlbumCard extends LitElement {
@@ -50,6 +51,16 @@ export class AlbumCard extends LitElement {
     a:hover img,
     a:focus-visible img {
       transform: scale(1.025);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      img {
+        transition: none;
+      }
+      a:hover img,
+      a:focus-visible img {
+        transform: none;
+      }
     }
 
     a:focus-visible {
@@ -106,11 +117,14 @@ export class AlbumCard extends LitElement {
         <a href=${albumPath(this.album.slug)} aria-label=${this.album.title}>
           <div class="image">
             ${
-              cover?.urls.grid
+              photoSources(cover).src
                 ? html`<img
-                    src=${cover.urls.grid}
-                    alt=${photoAlt(cover)}
+                    src=${photoSources(cover).src}
+                    srcset=${ifDefined(photoSources(cover).srcset)}
+                    sizes="(max-width: 42rem) calc(100vw - 2rem), (max-width: 72rem) 45vw, 25rem"
+                    alt=""
                     loading="lazy"
+                    decoding="async"
                   />`
                 : ''
             }

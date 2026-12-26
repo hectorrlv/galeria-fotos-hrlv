@@ -5,16 +5,48 @@ import {
   type PhotoLikeState,
 } from '../firebase/photo-likes-service.js';
 
+// Single observer for all grid buttons. A large album should not start hundreds
+// of Firebase listeners for photos the visitor may never scroll to.
+const callbacks = new WeakMap<Element, () => void>();
+let nearby: IntersectionObserver | undefined;
+const observeNearby = (element: Element, callback: () => void) => {
+  if (!('IntersectionObserver' in window)) {
+    callback();
+    return;
+  }
+  nearby ??= new IntersectionObserver(
+    entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const activate = callbacks.get(entry.target);
+        nearby?.unobserve(entry.target);
+        callbacks.delete(entry.target);
+        activate?.();
+      }
+    },
+    { rootMargin: '1000px 0px' },
+  );
+  callbacks.set(element, callback);
+  nearby.observe(element);
+};
+const stopNearby = (element: Element) => {
+  callbacks.delete(element);
+  nearby?.unobserve(element);
+};
+
 export class PhotoLike extends LitElement {
   static properties = {
     photoId: { type: String, attribute: 'photo-id' },
     albumId: { type: String, attribute: 'album-id' },
     service: { attribute: false },
+    deferred: { type: Boolean },
   };
 
   declare photoId: string;
   declare albumId: string;
   declare service: PhotoLikesClient;
+  declare deferred: boolean;
+  private activated = false;
   private unsubscribe?: () => void;
   private state: PhotoLikeState = {
     count: null,
@@ -81,21 +113,43 @@ export class PhotoLike extends LitElement {
     this.photoId = '';
     this.albumId = '';
     this.service = photoLikes;
+    this.deferred = false;
   }
 
   connectedCallback() {
     super.connectedCallback();
-    if (this.hasUpdated) this.subscribe();
+    if (this.hasUpdated) this.scheduleSubscription();
   }
 
   disconnectedCallback() {
+    stopNearby(this);
+    this.activated = false;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     super.disconnectedCallback();
   }
 
   updated(changed: Map<string, unknown>) {
-    if (changed.has('photoId') || changed.has('service')) this.subscribe();
+    if (
+      changed.has('photoId') ||
+      changed.has('service') ||
+      changed.has('deferred')
+    )
+      this.scheduleSubscription();
+  }
+
+  private scheduleSubscription() {
+    stopNearby(this);
+    if (!this.isConnected || !this.photoId) return;
+    if (!this.deferred || this.activated) {
+      this.subscribe();
+      return;
+    }
+    observeNearby(this, () => {
+      if (!this.isConnected) return;
+      this.activated = true;
+      this.subscribe();
+    });
   }
 
   private subscribe() {
@@ -130,7 +184,9 @@ export class PhotoLike extends LitElement {
             d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"
           />
         </svg>
-        <span id="like-count"
+        <span
+          id="like-count"
+          aria-label=${this.state.count === null ? 'Cantidad de me gusta no disponible' : this.state.count.toLocaleString('es-MX') + ' me gusta'}
           >${this.state.count === null ? '—' : this.state.count.toLocaleString('es-MX')}</span
         >
       </button>

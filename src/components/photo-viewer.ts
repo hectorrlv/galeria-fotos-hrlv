@@ -55,7 +55,7 @@ export class PhotoViewer extends LitElement {
       z-index: 100;
       display: block;
       color: #f8f5ed;
-      background: rgba(5, 5, 5, 0.97);
+      background: #050505;
     }
 
     .viewer {
@@ -298,10 +298,14 @@ export class PhotoViewer extends LitElement {
     }
   }
 
-  private preload(url: string): Promise<boolean> {
+  private preload(
+    url: string,
+    priority: 'high' | 'low' = 'low',
+  ): Promise<boolean> {
     const existing = this.preloads.get(url);
     if (existing) return existing;
     const image = new Image();
+    image.fetchPriority = priority;
     image.src = url;
     const result = image.decode().then(
       () => true,
@@ -325,7 +329,7 @@ export class PhotoViewer extends LitElement {
     this.activeViewerUrl = url;
     this.readyViewerUrl = '';
     this.failedViewerUrl = '';
-    const success = await this.preload(url);
+    const success = await this.preload(url, 'high');
     if (!this.open || this.activeViewerUrl !== url) return;
     if (success) this.readyViewerUrl = url;
     else this.failedViewerUrl = url;
@@ -411,6 +415,8 @@ export class PhotoViewer extends LitElement {
         >
           <img
             src=${displayed}
+            fetchpriority="high"
+            decoding="async"
             alt=${photoAlt(photo)}
             draggable="false"
             style=${`transform: translate(${this.panX}px, ${this.panY}px) scale(${this.zoom})`}
@@ -460,7 +466,7 @@ export class PhotoViewer extends LitElement {
   }
 
   private readonly handleKeydown = (event: KeyboardEvent) => {
-    if (!this.open) return;
+    if (!this.open || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       this.close();

@@ -19,8 +19,6 @@ export const photoAlt = (photo: SharedPhoto): string => {
     ? [photo.caption?.trim() ?? '', photo.location?.trim() ?? '']
         .filter(Boolean)
         .filter((part, index, parts) => parts.indexOf(part) === index)
-        .join(' · ') ||
-        supplied ||
-        'Fotografía'
+        .join(' · ') || 'Fotografía'
     : supplied;
 };

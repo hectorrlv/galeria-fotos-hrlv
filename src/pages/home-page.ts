@@ -9,6 +9,8 @@ import {
 } from '../models/gallery.js';
 import { featuredDestinations } from '../models/gallery-search.js';
 import { albumPath, catalogPath } from '../navigation/routes.js';
+import { ifDefined } from 'lit/directives/if-defined.js';
+import { photoSources } from '../models/photo-sources.js';
 import { compactPageStyles, pageStyles } from './page-styles.js';
 
 export class HomePage extends LitElement {
@@ -30,7 +32,7 @@ export class HomePage extends LitElement {
 
       .hero {
         position: relative;
-        min-height: min(60svh, 39rem);
+        min-height: min(69svh, 44rem);
         display: grid;
         align-content: end;
         overflow: hidden;
@@ -40,7 +42,7 @@ export class HomePage extends LitElement {
         isolation: isolate;
       }
 
-      .hero::before,
+      .hero-image,
       .hero::after {
         position: absolute;
         inset: 0;
@@ -48,19 +50,35 @@ export class HomePage extends LitElement {
         content: '';
       }
 
-      .hero::before {
-        background-image: var(--hero-image);
-        background-position: center;
-        background-size: cover;
-        transform: scale(1.01);
+      .hero-image {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center;
+        display: block;
+      }
+
+      .hero {
+        background: linear-gradient(135deg, #343026, #11110f);
+        box-sizing: border-box;
+      }
+
+      .hero .lead {
+        color: #f3efe5;
       }
 
       .hero::after {
         background: linear-gradient(
           to top,
           rgba(8, 8, 7, 0.94),
-          rgba(8, 8, 7, 0.16) 70%
+          rgba(8, 8, 7, 0.72) 35%,
+          rgba(8, 8, 7, 0.12) 75%,
+          rgba(8, 8, 7, 0.04)
         );
+      }
+
+      .hero-content[inert] {
+        visibility: hidden;
       }
 
       .hero-content {
@@ -68,11 +86,18 @@ export class HomePage extends LitElement {
         gap: 1rem;
       }
 
+      .loading-home {
+        min-height: 10rem;
+      }
+
       .hero h1 {
         color: #fffdf5;
       }
 
       .hero a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.75rem;
         width: fit-content;
         margin-top: 0.5rem;
         color: #fff;
@@ -186,15 +211,21 @@ export class HomePage extends LitElement {
 
     return html`
       <div class="page">
-        <section
-          class="hero"
-          style=${
-            cover?.urls.viewer
-              ? `--hero-image: url("${cover.urls.viewer}")`
-              : '--hero-image: linear-gradient(135deg, #343026, #11110f 62%)'
+        <section class="hero">
+          ${
+            cover && photoSources(cover, 'hero').src
+              ? html`<img
+                  class="hero-image"
+                  src=${photoSources(cover, 'hero').src}
+                  srcset=${ifDefined(photoSources(cover, 'hero').srcset)}
+                  sizes="(min-width: 80rem) 80rem, 100vw"
+                  alt=""
+                  fetchpriority="high"
+                  decoding="async"
+                />`
+              : ''
           }
-        >
-          <div class="hero-content">
+          <div class="hero-content" ?inert=${this.loading}>
             <span class="eyebrow">Galería fotográfica</span>
             <h1>${featured?.title || 'Viajes, paseos y momentos.'}</h1>
             <p class="lead">
@@ -219,7 +250,7 @@ export class HomePage extends LitElement {
         }
         ${
           this.loading
-            ? html`<p role="status">Cargando álbumes…</p>`
+            ? html`<p class="loading-home" role="status">Cargando álbumes…</p>`
             : this.albums.length === 0
               ? html`<section class="empty">
                   <h2>La primera historia está por comenzar</h2>
@@ -255,8 +286,11 @@ export class HomePage extends LitElement {
                                   href=${catalogPath({ country: destination.country, collection: destination.collection })}
                                 >
                                   <img
-                                    src=${destination.cover?.urls.grid || destination.cover?.urls.thumbnail || '/logo.png'}
+                                    src=${photoSources(destination.cover).src || '/logo.png'}
+                                    srcset=${ifDefined(photoSources(destination.cover).srcset)}
+                                    sizes="(max-width: 48rem) 45vw, (min-width: 80rem) 19rem, 23vw"
                                     alt=""
+                                    decoding="async"
                                     loading="lazy"
                                   />
                                   <strong>${destination.label}</strong>

@@ -8,6 +8,7 @@ export const themeStyles = css`
     --color-text: #f3efe5;
     --color-text-muted: #b9b3a6;
     --color-border: #3a3932;
+    --color-control-border: #766f60;
     --color-accent: #d8c49b;
     --content-width: 80rem;
     --space-page: clamp(1rem, 4vw, 3rem);

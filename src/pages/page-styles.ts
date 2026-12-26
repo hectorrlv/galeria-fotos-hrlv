@@ -89,6 +89,12 @@ export const pageStyles = css`
     text-underline-offset: 0.25rem;
   }
 
+  .text-link:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+    border-radius: 0.15rem;
+  }
+
   button,
   select,
   input,

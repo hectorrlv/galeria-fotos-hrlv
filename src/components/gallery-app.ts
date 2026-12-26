@@ -3,6 +3,7 @@ import { GalleryRouter } from '../navigation/gallery-router.js';
 import { LitElement, css, html } from 'lit';
 import { getFirebaseServices } from '../firebase/client.js';
 import { galleryRouteKey, publicNavigation } from '../navigation/routes.js';
+import { applyPageMetadata, pageMetadata } from '../models/site-metadata.js';
 import { themeStyles } from '../styles/tokens.js';
 import '../pages/about-page.js';
 import '../pages/admin-page.js';
@@ -25,6 +26,7 @@ export class GalleryApp extends LitElement {
   ]);
 
   private readonly firebase = getFirebaseServices();
+  private metadataPath = '';
 
   static styles = [
     themeStyles,
@@ -153,6 +155,7 @@ export class GalleryApp extends LitElement {
       @media (max-width: 42rem) {
         .header-inner {
           min-height: 4.5rem;
+          gap: 0.5rem;
         }
 
         .desktop-nav {
@@ -166,6 +169,20 @@ export class GalleryApp extends LitElement {
 
         summary {
           cursor: pointer;
+          min-height: 2.75rem;
+          align-content: center;
+        }
+        summary:focus-visible {
+          outline: 2px solid var(--color-accent);
+          outline-offset: 3px;
+        }
+        details nav a {
+          display: inline-flex;
+          min-height: 2.75rem;
+          align-items: center;
+        }
+        footer {
+          flex-wrap: wrap;
         }
 
         details nav {
@@ -186,6 +203,13 @@ export class GalleryApp extends LitElement {
       }
     `,
   ];
+
+  protected updated() {
+    if (location.pathname !== this.metadataPath) {
+      this.metadataPath = location.pathname;
+      applyPageMetadata(pageMetadata(this.metadataPath));
+    }
+  }
 
   private readonly skipToContent = (event: MouseEvent) => {
     event.preventDefault();

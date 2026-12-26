@@ -2,7 +2,18 @@
   "hosting": {
     "public": "dist",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
-    "rewrites": [{ "source": "**", "destination": "/index.html" }]
+    "headers": [
+      {
+        "source": "/admin{,/**}",
+        "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+      }
+    ],
+    "rewrites": [
+      { "source": "/albumes", "destination": "/albumes.html" },
+      { "source": "/acerca-de", "destination": "/acerca-de.html" },
+      { "source": "/admin", "destination": "/admin.html" },
+      { "source": "**", "destination": "/index.html" }
+    ]
   },
   "database": {
     "rules": "database.rules.json"
