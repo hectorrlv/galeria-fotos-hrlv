@@ -38,3 +38,17 @@ minimumReleaseAgeExclude:
   - '@rollup/rollup-win32-x64-gnu@4.64.10'
   - '@rollup/rollup-win32-x64-msvc@4.64.10'
   - rollup@4.64.10
+
+overrides:
+  brace-expansion@>=2.0.0 <2.1.7: ^2.1.7
+  cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
+  glob@>=9.0.0 <13.0.7: ^14.0.0
+  koa@<=3.3.0: ^3.3.1
+  minimatch@>=7.0.0 <7.4.0: ^11.0.1
+  minimatch@>=7.4.0 <=11.0.7: ^11.0.8
+  protobufjs@<=7.6.5: ^7.6.6
+  re2js@>=2.2.0 <2.8.7: ^2.8.7
+  semver@>=7.0.0 <7.8.6: ^7.8.6
+  terser@>=5.0.0 <5.51.3: ^5.51.3
+  websocket-driver@<0.8.3: ^0.8.3
+  ws@>=7.0.0 <7.5.14: ^7.5.14
