@@ -6,14 +6,37 @@ import {
   isMexico,
   MEXICO_COLLECTIONS,
 } from '../models/album-editorial.js';
-import type { Album, AlbumCollection } from '../models/gallery.js';
+import {
+  buildGallerySearchIndex,
+  gallerySearch,
+  searchText,
+  type GallerySearchIndex,
+  type GallerySearchResults,
+} from '../models/gallery-search.js';
+import {
+  albumCover,
+  type Album,
+  type AlbumCollection,
+} from '../models/gallery.js';
 import { sortAlbums, type AlbumSortOrder } from '../models/album-order.js';
+import {
+  albumPath,
+  albumPhotoPath,
+  albumSectionPath,
+  catalogPath,
+} from '../navigation/routes.js';
+import { photoAlt } from '../models/photo-alt.js';
 import { compactPageStyles, pageStyles } from './page-styles.js';
 
 export class AlbumsPage extends LitElement {
   private readonly repository = new GalleryRepository();
   private albums: Album[] = [];
   private loading = true;
+  private query = '';
+  private indexedAlbums?: Album[];
+  private searchIndex: GallerySearchIndex = [];
+  private resultLimit = 12;
+  private restoredFocus = false;
   private year = '';
   private country = '';
   private category = '';
@@ -25,6 +48,102 @@ export class AlbumsPage extends LitElement {
     pageStyles,
     compactPageStyles,
     css`
+      .search-field {
+        display: grid;
+        gap: 0.45rem;
+        margin-bottom: 1rem;
+      }
+
+      .search-input {
+        width: 100%;
+        box-sizing: border-box;
+        min-height: 3rem;
+        padding: 0.65rem 1rem;
+        font-size: 1rem;
+        color: var(--color-text);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: 0.35rem;
+      }
+
+      .search-input:focus-visible,
+      .result-link:focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 3px;
+      }
+
+      .search-hint {
+        font-size: 0.8rem;
+      }
+
+      .result-group {
+        display: grid;
+        gap: 1rem;
+      }
+
+      .result-cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+        gap: 0.75rem;
+      }
+
+      .result-photos {
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+      }
+
+      .result-link {
+        display: grid;
+        grid-template-columns: 6.5rem minmax(0, 1fr);
+        align-items: center;
+        gap: 0.8rem;
+        min-width: 0;
+        padding: 0.65rem;
+        border: 1px solid var(--color-border);
+        background: var(--color-surface);
+        border-radius: 0.3rem;
+        color: var(--color-text);
+        text-decoration: none;
+      }
+
+      .result-link:hover {
+        border-color: var(--color-accent);
+      }
+
+      .result-link img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        object-fit: cover;
+        background: var(--color-background);
+        border-radius: 0.2rem;
+      }
+
+      .result-photos .result-link {
+        display: grid;
+        grid-template-columns: 1fr;
+        align-content: start;
+      }
+
+      .result-title {
+        display: grid;
+        gap: 0.25rem;
+        overflow-wrap: anywhere;
+      }
+
+      .result-title strong {
+        font-weight: 500;
+        line-height: 1.25;
+      }
+
+      .result-title small {
+        color: var(--color-text-muted);
+        font-size: 0.78rem;
+      }
+
+      .result-more {
+        justify-self: start;
+      }
+
       .filters {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -128,6 +247,9 @@ export class AlbumsPage extends LitElement {
         .filters {
           grid-template-columns: 1fr;
         }
+        .result-photos {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
       }
     `,
   ];
@@ -135,6 +257,12 @@ export class AlbumsPage extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     const params = new URLSearchParams(window.location.search);
+    this.query = params.get('q') ?? '';
+    this.resultLimit = Number.isInteger(history.state?.galleryResultLimit)
+      ? Math.max(12, history.state.galleryResultLimit)
+      : 12;
+    this.restoredFocus = false;
+    this.addEventListener('click', this.rememberResultFocus);
     this.year = params.get('year') ?? '';
     this.country = params.get('country') ?? '';
     this.category = params.get('category') ?? '';
@@ -150,6 +278,7 @@ export class AlbumsPage extends LitElement {
 
   disconnectedCallback() {
     this.unsubscribe?.();
+    this.removeEventListener('click', this.rememberResultFocus);
     super.disconnectedCallback();
   }
 
@@ -168,6 +297,17 @@ export class AlbumsPage extends LitElement {
         !this.collection ||
         albumCollection(album.country, album.collection) === this.collection,
     );
+    const query = searchText(this.query);
+    if (query && this.indexedAlbums !== this.albums) {
+      this.searchIndex = buildGallerySearchIndex(this.albums);
+      this.indexedAlbums = this.albums;
+    }
+    const results = query
+      ? gallerySearch(this.searchIndex, this.query, filtered)
+      : undefined;
+    const resultCount = results
+      ? results.albums.length + results.places.length + results.photos.length
+      : 0;
     const availableCollections = (
       Object.keys(MEXICO_COLLECTIONS) as AlbumCollection[]
     ).filter(
@@ -189,6 +329,22 @@ export class AlbumsPage extends LitElement {
           </p>
         </section>
         <section aria-label="Filtros de álbumes">
+          <label class="search-field">
+            Buscar en la galería
+            <input
+              class="search-input"
+              type="search"
+              maxlength="200"
+              autocomplete="off"
+              placeholder="Ej. Toronto, Torre Eiffel, 2025"
+              .value=${this.query}
+              @input=${this.handleSearch}
+            />
+            <span class="search-hint"
+              >Busca álbumes, lugares y fotografías por sus datos
+              públicos.</span
+            >
+          </label>
           <div class="filters">
             ${this.filterSelect('Año', 'year', this.year, years)}
             ${this.filterSelect('País', 'country', this.country, countries)}
@@ -238,12 +394,18 @@ export class AlbumsPage extends LitElement {
           }
           <div class="filter-summary">
             <p role="status">
-              ${this.loading ? 'Cargando álbumes…' : `${filtered.length} ${filtered.length === 1 ? 'álbum' : 'álbumes'}`}
+              ${
+                this.loading
+                  ? 'Cargando álbumes…'
+                  : results
+                    ? `${resultCount} ${resultCount === 1 ? 'resultado' : 'resultados'}`
+                    : `${filtered.length} ${filtered.length === 1 ? 'álbum' : 'álbumes'}`
+              }
             </p>
             <button
               class="reset-filters"
               type="button"
-              ?disabled=${!this.year && !this.country && !this.category && !this.collection && this.sort === 'date-desc'}
+              ?disabled=${!this.query && !this.year && !this.country && !this.category && !this.collection && this.sort === 'date-desc'}
               @click=${this.resetFilters}
             >
               Limpiar filtros
@@ -253,35 +415,207 @@ export class AlbumsPage extends LitElement {
         ${
           this.loading
             ? null
-            : filtered.length
-              ? html`<section class="cards">
-                  ${filtered.map(
-                    album => html`<album-card .album=${album}></album-card>`,
-                  )}
-                </section>`
-              : html`<section class="empty">
-                  <h2>No hay álbumes para estos filtros</h2>
-                  <p>Prueba otra combinación o vuelve a mostrar todos.</p>
-                  ${
-                    this.year ||
-                    this.country ||
-                    this.category ||
-                    this.collection ||
-                    this.sort !== 'date-desc'
-                      ? html`<button
-                          class="reset-filters"
-                          type="button"
-                          @click=${this.resetFilters}
-                        >
-                          Mostrar todos
-                        </button>`
-                      : ''
-                  }
-                </section>`
+            : results
+              ? resultCount
+                ? this.renderResults(results)
+                : html`<section class="empty">
+                    <h2>No encontramos coincidencias</h2>
+                    <p>Prueba otro término o limpia los filtros.</p>
+                    <button
+                      class="reset-filters"
+                      type="button"
+                      @click=${this.resetFilters}
+                    >
+                      Mostrar todos
+                    </button>
+                  </section>`
+              : filtered.length
+                ? html`<section class="cards">
+                    ${filtered.map(
+                      album => html`<album-card .album=${album}></album-card>`,
+                    )}
+                  </section>`
+                : html`<section class="empty">
+                    <h2>No hay álbumes para estos filtros</h2>
+                    <p>Prueba otra combinación o vuelve a mostrar todos.</p>
+                    ${
+                      this.year ||
+                      this.country ||
+                      this.category ||
+                      this.collection ||
+                      this.sort !== 'date-desc'
+                        ? html`<button
+                            class="reset-filters"
+                            type="button"
+                            @click=${this.resetFilters}
+                          >
+                            Mostrar todos
+                          </button>`
+                        : ''
+                    }
+                  </section>`
         }
       </div>
     `;
   }
+
+  private renderResults(results: GallerySearchResults) {
+    return html`
+      ${
+        results.albums.length
+          ? html`<section class="result-group" aria-label="Álbumes encontrados">
+              <h2>Álbumes <small>(${results.albums.length})</small></h2>
+              <div class="result-cards">
+                ${results.albums.map(({ album }) => {
+                  const cover = albumCover(album);
+                  return html`<a
+                    class="result-link"
+                    href=${albumPath(album.slug)}
+                  >
+                    <img
+                      src=${cover?.urls.thumbnail || cover?.urls.grid || '/logo.png'}
+                      alt=""
+                      loading="lazy"
+                    />
+                    <span class="result-title"
+                      ><strong>${album.title}</strong
+                      ><small
+                        >${[album.country, album.startDate?.slice(0, 4)].filter(Boolean).join(' · ')}</small
+                      ></span
+                    >
+                  </a>`;
+                })}
+              </div>
+            </section>`
+          : null
+      }
+      ${
+        results.places.length
+          ? html`<section class="result-group" aria-label="Lugares encontrados">
+              <h2>Lugares <small>(${results.places.length})</small></h2>
+              <div class="result-cards">
+                ${results.places.map(
+                  hit =>
+                    html`<a
+                      class="result-link"
+                      href=${albumSectionPath(hit.album.slug, hit.sectionId)}
+                    >
+                      <img
+                        src=${hit.cover.urls.thumbnail || hit.cover.urls.grid}
+                        alt=""
+                        loading="lazy"
+                      />
+                      <span class="result-title"
+                        ><strong>${hit.title}</strong
+                        ><small
+                          >${hit.album.title} · ${hit.count} fotos</small
+                        ></span
+                      >
+                    </a>`,
+                )}
+              </div>
+            </section>`
+          : null
+      }
+      ${
+        results.photos.length
+          ? html`<section
+              class="result-group"
+              aria-label="Fotografías encontradas"
+            >
+              <h2>Fotografías <small>(${results.photos.length})</small></h2>
+              <div class="result-cards result-photos">
+                ${results.photos.slice(0, this.resultLimit).map(
+                  hit =>
+                    html`<a
+                      class="result-link"
+                      href=${albumPhotoPath(hit.album.slug, hit.photo.id)}
+                    >
+                      <img
+                        src=${hit.photo.urls.thumbnail || hit.photo.urls.grid}
+                        alt=${photoAlt(hit.photo)}
+                        loading="lazy"
+                      />
+                      <span class="result-title"
+                        ><strong
+                          >${hit.photo.caption || hit.photo.location || 'Fotografía ' + (hit.index + 1)}</strong
+                        >
+                        <small
+                          >${[hit.album.title, hit.sectionTitle].filter(Boolean).join(' · ')}</small
+                        ></span
+                      >
+                    </a>`,
+                )}
+              </div>
+              ${results.photos.length > this.resultLimit ? html`<button type="button" class="reset-filters result-more" @click=${this.moreResults}>Ver más fotografías (${results.photos.length - this.resultLimit})</button>` : null}
+            </section>`
+          : null
+      }
+      <p class="search-hint">
+        Coincidencias por relevancia; el orden elegido desempata resultados de
+        igual relevancia.
+      </p>
+    `;
+  }
+
+  private readonly moreResults = () => {
+    const before = this.resultLimit;
+    this.resultLimit += 12;
+    history.replaceState(
+      { ...history.state, galleryResultLimit: this.resultLimit },
+      '',
+    );
+    this.requestUpdate();
+    void this.updateComplete.then(() => {
+      this.renderRoot
+        .querySelectorAll<HTMLAnchorElement>('.result-photos .result-link')
+        [before]?.focus();
+    });
+  };
+
+  private readonly rememberResultFocus = (event: MouseEvent) => {
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    const link = event
+      .composedPath()
+      .find(
+        (target): target is HTMLAnchorElement =>
+          target instanceof HTMLAnchorElement,
+      );
+    if (link?.classList.contains('result-link'))
+      history.replaceState(
+        {
+          ...history.state,
+          galleryResultFocus: link.getAttribute('href'),
+          galleryResultLimit: this.resultLimit,
+        },
+        '',
+      );
+  };
+
+  protected updated() {
+    if (this.restoredFocus || this.loading) return;
+    const href = history.state?.galleryResultFocus;
+    if (typeof href !== 'string') return;
+    const link = [
+      ...this.renderRoot.querySelectorAll<HTMLAnchorElement>('.result-link'),
+    ].find(a => a.getAttribute('href') === href);
+    if (!link) return;
+    this.restoredFocus = true;
+    link.focus({ preventScroll: true });
+  }
+
+  private readonly handleSearch = (event: Event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    this.query = input.value;
+    this.updateFilters();
+  };
 
   private options(read: (album: Album) => string): string[] {
     return [...new Set(this.albums.map(read).filter(Boolean))].sort();
@@ -335,6 +669,7 @@ export class AlbumsPage extends LitElement {
   }
 
   private readonly resetFilters = () => {
+    this.query = '';
     this.year = this.country = this.category = '';
     this.collection = '';
     this.sort = 'date-desc';
@@ -342,17 +677,22 @@ export class AlbumsPage extends LitElement {
   };
 
   private updateFilters() {
-    const params = new URLSearchParams();
-    if (this.year) params.set('year', this.year);
-    if (this.country) params.set('country', this.country);
-    if (this.category) params.set('category', this.category);
-    if (this.collection) params.set('collection', this.collection);
-    if (this.sort === 'date-asc') params.set('sort', this.sort);
-    const query = params.toString();
-    window.history.replaceState(
-      window.history.state,
+    this.resultLimit = 12;
+    this.restoredFocus = true;
+    const state = { ...history.state };
+    delete state.galleryResultFocus;
+    delete state.galleryResultLimit;
+    history.replaceState(
+      state,
       '',
-      `/albumes${query ? `?${query}` : ''}`,
+      catalogPath({
+        q: this.query.trim(),
+        year: this.year,
+        country: this.country,
+        category: this.category,
+        collection: this.collection,
+        sort: this.sort === 'date-asc' ? this.sort : undefined,
+      }),
     );
     this.requestUpdate();
   }

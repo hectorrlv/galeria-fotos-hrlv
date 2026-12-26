@@ -7,7 +7,8 @@ import {
   type Album,
   type SiteConfig,
 } from '../models/gallery.js';
-import { albumPath } from '../navigation/routes.js';
+import { featuredDestinations } from '../models/gallery-search.js';
+import { albumPath, catalogPath } from '../navigation/routes.js';
 import { compactPageStyles, pageStyles } from './page-styles.js';
 
 export class HomePage extends LitElement {
@@ -78,6 +79,55 @@ export class HomePage extends LitElement {
         text-underline-offset: 0.3rem;
       }
 
+      .destination-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.85rem;
+      }
+
+      .destination-card {
+        display: grid;
+        gap: 0.5rem;
+        color: var(--color-text);
+        text-decoration: none;
+        min-width: 0;
+      }
+
+      .destination-card img {
+        width: 100%;
+        display: block;
+        aspect-ratio: 4 / 3;
+        object-fit: cover;
+        background: var(--color-surface);
+        border-radius: 0.3rem;
+      }
+
+      .destination-card strong {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: clamp(1.15rem, 2.5vw, 1.6rem);
+        font-weight: 400;
+        overflow-wrap: anywhere;
+      }
+
+      .destination-card small {
+        color: var(--color-text-muted);
+      }
+
+      .destination-card:hover strong {
+        color: var(--color-accent);
+      }
+
+      .destination-card:focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 3px;
+      }
+
+      @media (max-width: 48rem) {
+        .destination-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
       .filters {
         display: flex;
         flex-wrap: wrap;
@@ -127,6 +177,7 @@ export class HomePage extends LitElement {
     const recent = this.albums
       .filter(album => album.id !== featured?.id)
       .slice(0, 6);
+    const destinations = featuredDestinations(this.albums);
     const years = [
       ...new Set(this.albums.map(album => album.startDate.slice(0, 4))),
     ]
@@ -190,6 +241,35 @@ export class HomePage extends LitElement {
                       )}
                     </div>
                   </section>
+                  ${
+                    destinations.length
+                      ? html`<section aria-label="Destinos destacados">
+                          <div class="section-heading">
+                            <h2>Explorar por destino</h2>
+                          </div>
+                          <div class="destination-grid">
+                            ${destinations.map(
+                              destination =>
+                                html`<a
+                                  class="destination-card"
+                                  href=${catalogPath({ country: destination.country, collection: destination.collection })}
+                                >
+                                  <img
+                                    src=${destination.cover?.urls.grid || destination.cover?.urls.thumbnail || '/logo.png'}
+                                    alt=""
+                                    loading="lazy"
+                                  />
+                                  <strong>${destination.label}</strong>
+                                  <small
+                                    >${destination.count}
+                                    ${destination.count === 1 ? 'álbum' : 'álbumes'}</small
+                                  >
+                                </a>`,
+                            )}
+                          </div>
+                        </section>`
+                      : null
+                  }
                   ${
                     years.length
                       ? html`<section>

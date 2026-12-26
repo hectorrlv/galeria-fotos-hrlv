@@ -17,7 +17,12 @@ import {
 } from '../models/gallery.js';
 import { photoAlt } from '../models/photo-alt.js';
 import { formatAlbumDates } from '../models/date-range.js';
-import { albumPath } from '../navigation/routes.js';
+import { relatedAlbums } from '../models/gallery-search.js';
+import {
+  albumPath,
+  galleryRouteKey,
+  viewerEntryKey,
+} from '../navigation/routes.js';
 import type { PhotoViewer } from '../components/photo-viewer.js';
 import { compactPageStyles, pageStyles } from './page-styles.js';
 
@@ -32,6 +37,9 @@ export class AlbumPage extends LitElement {
   private albums: Album[] = [];
   private loading = true;
   private viewerIndex = 0;
+  private activePhotoId = '';
+  private photoMessage = '';
+  private closingHistory = false;
   private initialPlaceHandled = false;
   private unsubscribe?: () => void;
 
@@ -73,6 +81,13 @@ export class AlbumPage extends LitElement {
       .cover-content {
         display: grid;
         gap: 1rem;
+      }
+
+      .photo-notice {
+        padding: 0.8rem 1rem;
+        color: var(--color-text-muted);
+        border: 1px solid var(--color-border);
+        border-radius: 0.3rem;
       }
 
       .back-link {
@@ -291,6 +306,7 @@ export class AlbumPage extends LitElement {
     super.connectedCallback();
     this.initialPlaceHandled = false;
     window.addEventListener('hashchange', this.handlePlaceHash);
+    window.addEventListener('popstate', this.handleLocationChange);
     this.unsubscribe = this.repository.subscribePublicAlbums(albums => {
       this.albums = albums;
       this.loading = false;
@@ -300,6 +316,7 @@ export class AlbumPage extends LitElement {
 
   disconnectedCallback() {
     window.removeEventListener('hashchange', this.handlePlaceHash);
+    window.removeEventListener('popstate', this.handleLocationChange);
     this.unsubscribe?.();
     super.disconnectedCallback();
   }
@@ -331,17 +348,11 @@ export class AlbumPage extends LitElement {
     const currentIndex = this.albums.findIndex(item => item.id === album.id);
     const previous = this.albums[currentIndex + 1];
     const next = this.albums[currentIndex - 1];
-    const related = this.albums
-      .filter(
-        item =>
-          item.id !== album.id &&
-          (item.country === album.country ||
-            item.startDate.slice(0, 4) === album.startDate.slice(0, 4)),
-      )
-      .slice(0, 3);
+    const related = relatedAlbums(album, this.albums);
 
     return html`<div class="page">
       <a class="text-link back-link" href="/albumes">← Volver a álbumes</a>
+      ${this.photoMessage ? html`<p class="photo-notice" role="status">${this.photoMessage}</p>` : ''}
       <section
         class="cover"
         style=${
@@ -490,7 +501,9 @@ export class AlbumPage extends LitElement {
         .photos=${photos}
         .index=${this.viewerIndex}
         .likesService=${this.likesService}
-        @viewer-close=${this.restorePhotoFocus}
+        .shareSlug=${album.slug}
+        @viewer-change=${this.handleViewerChange}
+        @viewer-close=${this.handleViewerClose}
       ></photo-viewer>
     </div>`;
   }
@@ -502,6 +515,7 @@ export class AlbumPage extends LitElement {
     >
       <button
         class="photo"
+        data-photo-id=${photo.id}
         @click=${() => this.openViewer(index)}
         aria-label=${`Abrir fotografía ${index + 1}: ${photoAlt(photo)}`}
       >
@@ -522,11 +536,13 @@ export class AlbumPage extends LitElement {
   }
 
   protected updated() {
+    this.syncPhotoFromLocation();
     // A link opened in a new tab can include a place hash. Shadow DOM anchors
     // need explicit focus/scroll after Firebase has supplied the album.
     if (
       this.initialPlaceHandled ||
       this.loading ||
+      this.requestedPhotoId() !== null ||
       !location.hash.startsWith('#lugar-') ||
       !this.shadowRoot?.getElementById(location.hash.slice(1))
     )
@@ -536,12 +552,21 @@ export class AlbumPage extends LitElement {
   }
 
   private readonly handlePlaceHash = () => {
-    if (!location.hash.startsWith('#lugar-')) return;
+    if (
+      this.requestedPhotoId() !== null ||
+      !location.hash.startsWith('#lugar-')
+    )
+      return;
     // Native same-document history navigation may first run GalleryRouter's
     // popstate restoration. Wait for the current render to settle before the jump.
     void this.updateComplete.then(() =>
       requestAnimationFrame(() => {
-        if (this.isConnected) this.scrollToPlace(location.hash.slice(1));
+        if (
+          this.isConnected &&
+          this.isAlbumRoute() &&
+          this.requestedPhotoId() === null
+        )
+          this.scrollToPlace(location.hash.slice(1));
       }),
     );
   };
@@ -566,19 +591,139 @@ export class AlbumPage extends LitElement {
     heading.scrollIntoView({ block: 'start' });
   }
 
-  private readonly restorePhotoFocus = () => {
-    this.renderRoot
-      .querySelectorAll<HTMLButtonElement>('.photo')
-      [this.viewerIndex]?.focus({ preventScroll: true });
+  private isAlbumRoute() {
+    return (
+      location.pathname === albumPath(decodeURIComponent(this.slug || 'viaje'))
+    );
+  }
+
+  private requestedPhotoId(): string | null {
+    return new URLSearchParams(location.search).get('foto');
+  }
+
+  private viewerUrl(photoId?: string): string {
+    const params = new URLSearchParams(location.search);
+    if (photoId) params.set('foto', photoId);
+    else params.delete('foto');
+    return (
+      location.pathname +
+      (params.size ? '?' + params.toString() : '') +
+      location.hash
+    );
+  }
+
+  private removePhotoFromUrl() {
+    const state = { ...history.state };
+    delete state[viewerEntryKey];
+    history.replaceState(state, '', this.viewerUrl());
+  }
+
+  private readonly handleLocationChange = () => {
+    if (!this.isAlbumRoute()) return;
+    this.closingHistory = false;
+    this.syncPhotoFromLocation();
+  };
+
+  private syncPhotoFromLocation() {
+    if (this.loading || !this.isAlbumRoute() || this.closingHistory) return;
+    const viewer = this.renderRoot.querySelector<PhotoViewer>('photo-viewer');
+    if (!viewer) return; // The album is still loading or no longer published.
+    const requested = this.requestedPhotoId();
+    if (requested === null) {
+      if (this.activePhotoId || viewer.open) {
+        viewer.open = false;
+        this.restorePhotoFocus();
+        this.activePhotoId = '';
+      }
+      return;
+    }
+    const index = viewer.photos.findIndex(
+      photo => photo.visible && photo.id === requested,
+    );
+    if (index < 0) {
+      viewer.open = false;
+      this.activePhotoId = '';
+      this.removePhotoFromUrl();
+      this.photoMessage =
+        'Esta fotografía ya no está disponible. Puedes seguir explorando el álbum.';
+      this.requestUpdate();
+      return;
+    }
+    this.initialPlaceHandled = true;
+    this.activePhotoId = requested;
+    this.viewerIndex = index;
+    viewer.index = index;
+    viewer.open = true;
+  }
+
+  private restorePhotoFocus() {
+    const items = Array.from(
+      this.renderRoot.querySelectorAll<HTMLButtonElement>('.photo'),
+    );
+    const target =
+      items.find(item => item.dataset.photoId === this.activePhotoId) ??
+      items[this.viewerIndex];
+    if (!target) return;
+    // Wait for the viewer's scroll lock to be lifted before scrolling to a
+    // thumbnail that is outside the viewport (e.g. direct links).
+    target.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      if (!this.isConnected || !target.isConnected) return;
+      const rect = target.getBoundingClientRect();
+      if (rect.top < 75 || rect.bottom > window.innerHeight)
+        target.scrollIntoView({ block: 'center' });
+      target.focus({ preventScroll: true });
+    });
+  }
+
+  private readonly handleViewerChange = (
+    event: CustomEvent<{ index: number; photoId: string }>,
+  ) => {
+    const viewer = this.renderRoot.querySelector<PhotoViewer>('photo-viewer');
+    const photo = viewer?.photos[event.detail.index];
+    if (
+      !viewer?.open ||
+      !photo?.visible ||
+      photo.id !== event.detail.photoId ||
+      !this.isAlbumRoute()
+    )
+      return;
+    this.activePhotoId = photo.id;
+    this.viewerIndex = event.detail.index;
+    history.replaceState(history.state, '', this.viewerUrl(photo.id));
+  };
+
+  private readonly handleViewerClose = () => {
+    this.restorePhotoFocus();
+    if (!this.isAlbumRoute()) return;
+    if (history.state?.[viewerEntryKey] === galleryRouteKey(location)) {
+      this.closingHistory = true;
+      history.back();
+    } else {
+      this.removePhotoFromUrl();
+      this.activePhotoId = '';
+    }
   };
 
   private openViewer(index: number) {
-    this.viewerIndex = index;
     const viewer = this.renderRoot.querySelector<PhotoViewer>('photo-viewer');
-    if (viewer) {
-      viewer.index = index;
-      viewer.open = true;
+    const photo = viewer?.photos[index];
+    if (!viewer || !photo?.visible) return;
+    this.photoMessage = '';
+    this.viewerIndex = index;
+    this.activePhotoId = photo.id;
+    if (!viewer.open) {
+      history.pushState(
+        { ...history.state, [viewerEntryKey]: galleryRouteKey(location) },
+        '',
+        this.viewerUrl(photo.id),
+      );
+    } else {
+      history.replaceState(history.state, '', this.viewerUrl(photo.id));
     }
+    viewer.index = index;
+    viewer.open = true;
+    this.requestUpdate();
   }
 }
 

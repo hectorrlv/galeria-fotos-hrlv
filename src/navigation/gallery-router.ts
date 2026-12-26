@@ -1,12 +1,14 @@
 import { Routes } from '@lit-labs/router';
 import type { RouteConfig } from '@lit-labs/router';
 import type { LitElement } from 'lit';
+import { galleryRouteKey } from './routes.js';
 
 const entryKey = 'galleryScrollEntry';
 
 /** Keep scroll positions per history entry, not per URL (a trip may be visited twice). */
 export class GalleryRouter extends Routes {
   private entryId = '';
+  private activeRoute = '';
   private readonly positions = new Map<string, number>();
   private restoration?: ResizeObserver;
   private navigation = 0;
@@ -24,6 +26,7 @@ export class GalleryRouter extends Routes {
     this.originalRestoration = history.scrollRestoration;
     history.scrollRestoration = 'manual';
     this.entryId = this.ensureEntry();
+    this.activeRoute = galleryRouteKey(location);
     window.addEventListener('click', this.onClick);
     window.addEventListener('popstate', this.onPopState);
     window.addEventListener('wheel', this.cancelRestore, { passive: true });
@@ -87,7 +90,15 @@ export class GalleryRouter extends Routes {
     )
       return;
     const url = new URL(anchor.href);
-    if (url.origin !== location.origin || url.hash) return;
+    if (url.origin !== location.origin) return;
+    // Same-document place anchors are handled by the album (Shadow DOM).
+    // Cross-page section links still use the router and preserve catalog history.
+    if (
+      url.hash &&
+      url.pathname === location.pathname &&
+      url.search === location.search
+    )
+      return;
     if (url.href === location.href) {
       event.preventDefault();
       return;
@@ -96,12 +107,21 @@ export class GalleryRouter extends Routes {
     this.remember();
     this.entryId = crypto.randomUUID();
     history.pushState({ [entryKey]: this.entryId }, '', url.href);
+    this.activeRoute = galleryRouteKey(location);
     void this.navigate(0);
   };
 
   private readonly onPopState = () => {
     this.remember();
     this.entryId = this.ensureEntry();
+    const route = galleryRouteKey(location);
+    if (route === this.activeRoute && location.pathname.startsWith('/album/')) {
+      // Viewer/section state changed, but the mounted album and its scroll
+      // position belong to the same underlying page.
+      this.cancelRestore();
+      return;
+    }
+    this.activeRoute = route;
     void this.navigate(this.positions.get(this.entryId) ?? 0);
   };
 

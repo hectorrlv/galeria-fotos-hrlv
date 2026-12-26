@@ -2,7 +2,7 @@ import { keyed } from 'lit/directives/keyed.js';
 import { GalleryRouter } from '../navigation/gallery-router.js';
 import { LitElement, css, html } from 'lit';
 import { getFirebaseServices } from '../firebase/client.js';
-import { publicNavigation } from '../navigation/routes.js';
+import { galleryRouteKey, publicNavigation } from '../navigation/routes.js';
 import { themeStyles } from '../styles/tokens.js';
 import '../pages/about-page.js';
 import '../pages/admin-page.js';
@@ -223,7 +223,7 @@ export class GalleryApp extends LitElement {
         </div>
       </header>
       <main id="content" tabindex="-1">
-        ${keyed(location.pathname + location.search, this.routes.outlet())}
+        ${keyed(galleryRouteKey(location), this.routes.outlet())}
       </main>
       <footer>
         <span>Galería HRLV</span>

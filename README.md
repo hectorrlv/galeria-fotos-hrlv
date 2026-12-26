@@ -178,6 +178,32 @@ sus secciones. Los álbumes anteriores funcionan sin migración; al no tener
 secciones se muestran con la cuadrícula original. Cada sección publicada aparece
 en el índice de lugares del álbum; no requiere cambiar su URL.
 
+### Buscar y compartir fotografías
+
+En **Álbumes**, el buscador consulta los snapshots públicos ya cargados en
+memoria. Ignora mayúsculas y acentos y distingue resultados de álbumes, lugares
+(secciones) y fotografías. Busca los títulos, relatos, clasificación, año, pies
+de foto y lugares públicos registrados; no busca originales, nombres de archivo,
+EXIF privado, fotos invisibles o borradores. La consulta se combina con los
+filtros y aparece en la URL, por ejemplo `/albumes?q=toronto`. La relevancia
+ordena coincidencias; las fechas elegidas en el filtro desempatan. Los
+resultados fotográficos se muestran de doce en doce.
+
+El visor permite copiar un enlace con ID estable, por ejemplo
+`/album/canada?foto=ID_DE_LA_FOTO`. Este enlace no depende del número de
+fotografía en la cuadrícula. Si se abre el visor desde un álbum, Atrás lo cierra;
+si se abrió un enlace directo, el botón de cierre mantiene al visitante en el
+álbum. Al recorrer fotos, la URL refleja la foto actual sin agregar una entrada
+por cada paso. Los enlaces de lugar `#lugar-…` siguen siendo válidos. Cuando un
+ID ya no pertenece a una foto visible, el álbum permanece accesible y muestra
+un aviso. Copiar el enlace no crea una identidad de visitante ni un voto.
+
+La portada de inicio muestra hasta cuatro destinos a partir de los álbumes
+publicados (incluida CDMX si existe). Las recomendaciones del álbum consideran
+destinos o colecciones comunes, no únicamente coincidencias de año. Estas
+mejoras no requieren una migración, un servicio de búsqueda externo ni cambios
+en las reglas de Firebase.
+
 ### Ubicación de las fotografías
 
 Las nuevas subidas leen la fecha y las coordenadas GPS del original. La ubicación

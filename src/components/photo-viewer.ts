@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
+import { albumPhotoPath } from '../navigation/routes.js';
 import { photoAlt } from '../models/photo-alt.js';
 import type { GalleryPhoto } from '../models/gallery.js';
 import {
@@ -13,12 +14,17 @@ export class PhotoViewer extends LitElement {
     index: { type: Number },
     open: { type: Boolean, reflect: true },
     likesService: { attribute: false },
+    shareSlug: { type: String },
   };
 
   declare photos: GalleryPhoto[];
   declare index: number;
   declare open: boolean;
   declare likesService: PhotoLikesClient;
+  declare shareSlug: string;
+  private copyStatus = '';
+  private copyFallback = '';
+  private copyTimer?: ReturnType<typeof setTimeout>;
   private zoom = 1;
   private panX = 0;
   private panY = 0;
@@ -122,6 +128,53 @@ export class PhotoViewer extends LitElement {
       outline-offset: 0.2rem;
     }
 
+    .toolbar-actions {
+      display: flex;
+      gap: 0.45rem;
+      align-items: center;
+    }
+
+    .share svg {
+      width: 1.2rem;
+      height: 1.2rem;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .share-notice {
+      position: absolute;
+      z-index: 3;
+      top: max(4rem, calc(env(safe-area-inset-top) + 3.5rem));
+      right: max(0.65rem, env(safe-area-inset-right));
+      max-width: min(22rem, calc(100% - 1.3rem));
+      box-sizing: border-box;
+      padding: 0.65rem 0.85rem;
+      background: rgba(15, 15, 15, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      border-radius: 0.4rem;
+      font-size: 0.88rem;
+    }
+
+    .share-notice input {
+      display: block;
+      box-sizing: border-box;
+      width: 100%;
+      margin-top: 0.4rem;
+      padding: 0.45rem;
+      border: 1px solid #777;
+      background: #252525;
+      color: #fff;
+      border-radius: 0.2rem;
+      font: inherit;
+    }
+
+    .share-notice p {
+      margin: 0;
+    }
+
     .step {
       position: absolute;
       z-index: 2;
@@ -205,6 +258,7 @@ export class PhotoViewer extends LitElement {
     this.index = 0;
     this.open = false;
     this.likesService = photoLikes;
+    this.shareSlug = '';
   }
 
   connectedCallback() {
@@ -216,6 +270,7 @@ export class PhotoViewer extends LitElement {
     window.removeEventListener('keydown', this.handleKeydown);
     if (this.open) document.documentElement.style.overflow = '';
     this.activeViewerUrl = '';
+    clearTimeout(this.copyTimer);
     super.disconnectedCallback();
   }
 
@@ -234,6 +289,9 @@ export class PhotoViewer extends LitElement {
       }
     }
     if (changed.has('index')) this.resetZoom();
+    if (changed.has('index') || changed.has('open')) {
+      this.clearCopyNotice();
+    }
     if (changed.has('open') || changed.has('index') || changed.has('photos')) {
       if (this.open) void this.loadViewer();
       else this.activeViewerUrl = '';
@@ -305,10 +363,44 @@ export class PhotoViewer extends LitElement {
             .albumId=${photo.albumId}
             .service=${this.likesService}
           ></photo-like>
-          <button class="close" @click=${this.close} aria-label="Cerrar visor">
-            ×
-          </button>
+          <div class="toolbar-actions">
+            ${
+              this.shareSlug
+                ? html`<button
+                    class="share"
+                    type="button"
+                    aria-label="Copiar enlace a esta fotografía"
+                    title="Copiar enlace"
+                    @click=${this.copyPhotoLink}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        d="M10 13a4 4 0 0 0 6 .4l4-4a4 4 0 1 0-5.7-5.7l-2.2 2.2"
+                      />
+                      <path
+                        d="M14 11a4 4 0 0 0-6-.4l-4 4a4 4 0 1 0 5.7 5.7l2.2-2.2"
+                      />
+                    </svg>
+                  </button>`
+                : nothing
+            }
+            <button
+              class="close"
+              @click=${this.close}
+              aria-label="Cerrar visor"
+            >
+              ×
+            </button>
+          </div>
         </div>
+        ${
+          this.copyStatus
+            ? html`<div class="share-notice">
+                <p role="status">${this.copyStatus}</p>
+                ${this.copyFallback ? html`<input aria-label="Enlace a la fotografía" readonly .value=${this.copyFallback} @focus=${(event: FocusEvent) => (event.currentTarget as HTMLInputElement).select()} />` : nothing}
+              </div>`
+            : nothing
+        }
         <figure
           @pointerdown=${this.handlePointerDown}
           @pointermove=${this.handlePointerMove}
@@ -373,6 +465,9 @@ export class PhotoViewer extends LitElement {
       event.preventDefault();
       this.close();
     }
+    const editingLink =
+      this.shadowRoot?.activeElement instanceof HTMLInputElement;
+    if (editingLink && event.key !== 'Tab' && event.key !== 'Escape') return;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
       this.move(event.key === 'ArrowLeft' ? -1 : 1);
@@ -382,13 +477,14 @@ export class PhotoViewer extends LitElement {
         this.renderRoot
           .querySelector('photo-like')
           ?.shadowRoot?.querySelector('button'),
-        ...this.renderRoot.querySelectorAll<HTMLButtonElement>('button'),
+        ...this.renderRoot.querySelectorAll<HTMLElement>('button, input'),
       ].filter(
-        (button): button is HTMLButtonElement => !!button && !button.disabled,
+        (button): button is HTMLElement =>
+          !!button && !(button as HTMLButtonElement).disabled,
       );
       const focus = this.shadowRoot?.activeElement;
       const active = focus?.shadowRoot?.activeElement ?? focus;
-      const current = buttons.indexOf(active as HTMLButtonElement);
+      const current = buttons.indexOf(active as HTMLElement);
       const next =
         current < 0
           ? event.shiftKey
@@ -528,6 +624,13 @@ export class PhotoViewer extends LitElement {
       (this.index + direction + this.photos.length) % this.photos.length;
     this.resetZoom();
     this.requestUpdate();
+    const photo = this.photos[this.index];
+    if (photo)
+      this.dispatchEvent(
+        new CustomEvent('viewer-change', {
+          detail: { index: this.index, photoId: photo.id },
+        }),
+      );
   }
 
   private setZoom(value: number) {
@@ -600,6 +703,43 @@ export class PhotoViewer extends LitElement {
       : '';
     return [photo.caption, photo.location, takenAt].filter(Boolean).join(' · ');
   }
+
+  private clearCopyNotice() {
+    clearTimeout(this.copyTimer);
+    if (this.copyStatus || this.copyFallback) {
+      this.copyStatus = '';
+      this.copyFallback = '';
+      this.requestUpdate();
+    }
+  }
+
+  private readonly copyPhotoLink = async () => {
+    const photo = this.photos[this.index];
+    if (!this.shareSlug || !photo?.visible) return;
+    const url = new URL(
+      albumPhotoPath(this.shareSlug, photo.id),
+      location.origin,
+    ).href;
+    this.clearCopyNotice();
+    try {
+      if (!navigator.clipboard?.writeText)
+        throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(url);
+      if (!this.open || this.photos[this.index]?.id !== photo.id) return;
+      this.copyStatus = 'Enlace copiado.';
+      this.copyTimer = setTimeout(() => this.clearCopyNotice(), 2200);
+      this.requestUpdate();
+    } catch {
+      if (!this.open || this.photos[this.index]?.id !== photo.id) return;
+      this.copyStatus = 'Selecciona y copia este enlace.';
+      this.copyFallback = url;
+      this.requestUpdate();
+      await this.updateComplete;
+      this.renderRoot
+        .querySelector<HTMLInputElement>('.share-notice input')
+        ?.focus({ preventScroll: true });
+    }
+  };
 
   private readonly close = () => {
     this.resetZoom();
