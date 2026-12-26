@@ -47,7 +47,6 @@ export class HomePage extends LitElement {
         position: absolute;
         inset: 0;
         z-index: -1;
-        content: '';
       }
 
       .hero-image {
@@ -68,6 +67,7 @@ export class HomePage extends LitElement {
       }
 
       .hero::after {
+        content: '';
         background: linear-gradient(
           to top,
           rgba(8, 8, 7, 0.94),

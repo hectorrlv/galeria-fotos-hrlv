@@ -199,3 +199,30 @@ test('measurement activation refreshes the album without losing canonical metada
   });
   expect(removedListener).toBe(true);
 });
+
+test('hero and album cover images retain their content in WebKit and Chromium', async ({
+  page,
+}) => {
+  for (const [path, component, selector] of [
+    ['/', 'home-page', '.hero-image'],
+    ['/album/canada-demo', 'album-page', '.cover-image'],
+  ] as const) {
+    await page.goto(path);
+    await seed(page, component);
+    const image = page.locator(component).locator(selector);
+    await expect(image).toBeVisible();
+    await expect
+      .poll(() =>
+        image.evaluate((element: HTMLImageElement) => element.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+    // Applying an empty generated content string to an img hides the decoded
+    // photo in WebKit; only the parent pseudo-element should generate content.
+    await expect(image).toHaveCSS('content', 'normal');
+    expect(
+      await image.evaluate(
+        element => getComputedStyle(element.parentElement!, '::after').content,
+      ),
+    ).toBe('""');
+  }
+});

@@ -72,7 +72,6 @@ export class AlbumPage extends LitElement {
         position: absolute;
         inset: 0;
         z-index: -1;
-        content: '';
       }
 
       .cover-image {
@@ -93,6 +92,7 @@ export class AlbumPage extends LitElement {
       }
 
       .cover::after {
+        content: '';
         background: linear-gradient(
           to top,
           rgba(5, 5, 5, 0.95),
