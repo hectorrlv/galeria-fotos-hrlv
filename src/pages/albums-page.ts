@@ -1,7 +1,12 @@
 import { LitElement, css, html } from 'lit';
 import '../components/album-card.js';
 import { GalleryRepository } from '../firebase/gallery-repository.js';
-import type { Album } from '../models/gallery.js';
+import {
+  albumCollection,
+  isMexico,
+  MEXICO_COLLECTIONS,
+} from '../models/album-editorial.js';
+import type { Album, AlbumCollection } from '../models/gallery.js';
 import { sortAlbums, type AlbumSortOrder } from '../models/album-order.js';
 import { compactPageStyles, pageStyles } from './page-styles.js';
 
@@ -12,6 +17,7 @@ export class AlbumsPage extends LitElement {
   private year = '';
   private country = '';
   private category = '';
+  private collection: AlbumCollection | '' = '';
   private sort: AlbumSortOrder = 'date-desc';
   private unsubscribe?: () => void;
 
@@ -27,6 +33,43 @@ export class AlbumsPage extends LitElement {
         border: 1px solid var(--color-border);
         border-radius: 0.4rem;
         background: var(--color-surface);
+      }
+
+      .collections {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        margin-top: 1rem;
+      }
+
+      .collections > span {
+        color: var(--color-text-muted);
+        font-size: 0.82rem;
+        margin-right: 0.35rem;
+      }
+
+      .collection {
+        font: inherit;
+        font-size: 0.88rem;
+        min-height: 2.75rem;
+        padding: 0.5rem 0.9rem;
+        border: 1px solid var(--color-border);
+        border-radius: 0.3rem;
+        color: var(--color-text);
+        background: var(--color-surface);
+        cursor: pointer;
+      }
+
+      .collection[aria-pressed='true'] {
+        border-color: var(--color-accent);
+        color: var(--color-accent);
+        background: var(--color-background);
+      }
+
+      .collection:focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 3px;
       }
 
       .filter-summary {
@@ -95,6 +138,8 @@ export class AlbumsPage extends LitElement {
     this.year = params.get('year') ?? '';
     this.country = params.get('country') ?? '';
     this.category = params.get('category') ?? '';
+    this.collection =
+      albumCollection(this.country, params.get('collection')) ?? '';
     this.sort = params.get('sort') === 'date-asc' ? 'date-asc' : 'date-desc';
     this.unsubscribe = this.repository.subscribePublicAlbums(albums => {
       this.albums = albums;
@@ -112,11 +157,26 @@ export class AlbumsPage extends LitElement {
     const years = this.options(album => album.startDate.slice(0, 4));
     const countries = this.options(album => album.country);
     const categories = this.options(album => album.category);
-    const filtered = sortAlbums(this.albums, this.sort).filter(
+    const matching = sortAlbums(this.albums, this.sort).filter(
       album =>
         (!this.year || album.startDate.startsWith(this.year)) &&
         (!this.country || album.country === this.country) &&
         (!this.category || album.category === this.category),
+    );
+    const filtered = matching.filter(
+      album =>
+        !this.collection ||
+        albumCollection(album.country, album.collection) === this.collection,
+    );
+    const availableCollections = (
+      Object.keys(MEXICO_COLLECTIONS) as AlbumCollection[]
+    ).filter(
+      collection =>
+        this.albums.some(
+          album =>
+            album.country === this.country &&
+            albumCollection(album.country, album.collection) === collection,
+        ) || this.collection === collection,
     );
     return html`
       <div class="page">
@@ -158,6 +218,24 @@ export class AlbumsPage extends LitElement {
               </select>
             </label>
           </div>
+          ${
+            isMexico(this.country) && availableCollections.length
+              ? html`<div
+                  class="collections"
+                  role="group"
+                  aria-label="Colecciones de México"
+                >
+                  <span>Colecciones</span>
+                  ${this.collectionButton('', 'Todo México')}
+                  ${availableCollections.map(collection =>
+                    this.collectionButton(
+                      collection,
+                      MEXICO_COLLECTIONS[collection],
+                    ),
+                  )}
+                </div>`
+              : null
+          }
           <div class="filter-summary">
             <p role="status">
               ${this.loading ? 'Cargando álbumes…' : `${filtered.length} ${filtered.length === 1 ? 'álbum' : 'álbumes'}`}
@@ -165,7 +243,7 @@ export class AlbumsPage extends LitElement {
             <button
               class="reset-filters"
               type="button"
-              ?disabled=${!this.year && !this.country && !this.category && this.sort === 'date-desc'}
+              ?disabled=${!this.year && !this.country && !this.category && !this.collection && this.sort === 'date-desc'}
               @click=${this.resetFilters}
             >
               Limpiar filtros
@@ -188,6 +266,7 @@ export class AlbumsPage extends LitElement {
                     this.year ||
                     this.country ||
                     this.category ||
+                    this.collection ||
                     this.sort !== 'date-desc'
                       ? html`<button
                           class="reset-filters"
@@ -231,15 +310,33 @@ export class AlbumsPage extends LitElement {
   private readonly handleFilter = (event: Event) => {
     const select = event.currentTarget as HTMLSelectElement;
     if (select.name === 'year') this.year = select.value;
-    if (select.name === 'country') this.country = select.value;
+    if (select.name === 'country') {
+      this.country = select.value;
+      this.collection = '';
+    }
     if (select.name === 'category') this.category = select.value;
     if (select.name === 'sort')
       this.sort = select.value === 'date-asc' ? 'date-asc' : 'date-desc';
     this.updateFilters();
   };
 
+  private collectionButton(collection: AlbumCollection | '', label: string) {
+    return html`<button
+      type="button"
+      class="collection"
+      aria-pressed=${this.collection === collection}
+      @click=${() => {
+        this.collection = collection;
+        this.updateFilters();
+      }}
+    >
+      ${label}
+    </button>`;
+  }
+
   private readonly resetFilters = () => {
     this.year = this.country = this.category = '';
+    this.collection = '';
     this.sort = 'date-desc';
     this.updateFilters();
   };
@@ -249,6 +346,7 @@ export class AlbumsPage extends LitElement {
     if (this.year) params.set('year', this.year);
     if (this.country) params.set('country', this.country);
     if (this.category) params.set('category', this.category);
+    if (this.collection) params.set('collection', this.collection);
     if (this.sort === 'date-asc') params.set('sort', this.sort);
     const query = params.toString();
     window.history.replaceState(

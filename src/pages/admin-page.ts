@@ -1,5 +1,6 @@
 import type { User } from 'firebase/auth';
 import { LitElement, css, html, nothing } from 'lit';
+import { repeat } from 'lit/directives/repeat.js';
 import { AuthService } from '../firebase/auth-service.js';
 import { isAdminUid } from '../firebase/admin-access.js';
 import { firebaseAvailable } from '../firebase/client.js';
@@ -12,6 +13,7 @@ import {
   createDraftAlbum,
   orderedPhotos,
   type Album,
+  type AlbumSection,
   type GalleryPhoto,
   type PhotoEdit,
   type SharedPhoto,
@@ -23,6 +25,13 @@ import {
   samePhoto,
   sharedPhoto,
 } from '../firebase/shared-photos.js';
+import {
+  albumCollection,
+  albumPhotoRuns,
+  isMexico,
+  MEXICO_COLLECTIONS,
+  sectionsError,
+} from '../models/album-editorial.js';
 import { slugify } from '../models/slug.js';
 import { sortAlbums, type AlbumSortOrder } from '../models/album-order.js';
 import { pageStyles } from './page-styles.js';
@@ -59,6 +68,7 @@ export class AdminPage extends LitElement {
   private photoFeedbackError = '';
   private regeneratingPhotoId = '';
   private draggedPhotoId = '';
+  private sectionAnchorSelection = '';
   private libraryPhotos: SharedPhoto[] = [];
   private deletingPhotoIds: string[] = [];
   private photoBaseline: Record<string, SharedPhoto> = {};
@@ -370,7 +380,83 @@ export class AdminPage extends LitElement {
         font-size: 0.75rem;
       }
 
+      .sections-editor {
+        display: grid;
+        gap: 1rem;
+        padding: 1rem;
+        border: 1px solid var(--color-border);
+        border-radius: 0.35rem;
+        min-width: 0;
+      }
+
+      .sections-editor h2,
+      .sections-editor p {
+        margin: 0;
+      }
+
+      .section-editor {
+        scroll-margin-top: 7rem;
+        display: grid;
+        gap: 0.75rem;
+        padding-block: 0.8rem;
+        border-top: 1px solid var(--color-border);
+        min-width: 0;
+      }
+
+      .section-editor textarea {
+        min-height: 4rem;
+      }
+
+      .section-editor button {
+        justify-self: start;
+      }
+
+      .section-preview {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+        gap: 0.65rem;
+      }
+
+      .section-preview article {
+        display: grid;
+        gap: 0.35rem;
+        min-width: 0;
+        padding: 0.6rem;
+        background: var(--color-background);
+        border: 1px solid var(--color-border);
+        border-radius: 0.3rem;
+        overflow-wrap: anywhere;
+      }
+
+      .section-preview img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        object-fit: cover;
+        border-radius: 0.2rem;
+      }
+
+      .section-preview small {
+        color: var(--color-text-muted);
+      }
+
+      .order-section-mark {
+        position: absolute;
+        left: 0.2rem;
+        bottom: 0.2rem;
+        max-width: calc(100% - 0.4rem);
+        padding: 0.15rem 0.3rem;
+        border-radius: 0.2rem;
+        background: var(--color-accent);
+        color: #17140f;
+        font-size: 0.66rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
       .order-editor {
+        scroll-margin-top: 7rem;
         padding: 1rem;
         border: 1px dashed var(--color-border);
         border-radius: 0.35rem;
@@ -761,6 +847,7 @@ export class AdminPage extends LitElement {
               </p>
             </div>
             ${this.albumInput('País', 'country', album.country)}
+            ${isMexico(album.country) ? this.renderCollectionSelect(album) : nothing}
             <div>
               ${this.albumInput('Lugares del álbum', 'location', album.location)}
               <p class="hint">
@@ -794,6 +881,8 @@ export class AdminPage extends LitElement {
               @input=${this.updateAlbumField}
             ></textarea>
           </label>
+
+          ${this.renderSectionsEditor(album, photos)}
 
           <section class="photos-editor">
             <div class="toolbar">
@@ -862,6 +951,24 @@ export class AdminPage extends LitElement {
                     Arrastra una miniatura sobre otra para cambiar el orden.
                     Guarda el álbum para conservarlo.
                   </p>
+                  ${
+                    this.sectionAnchorSelection
+                      ? html`
+                          <p role="status" class="hint">
+                            Elige la miniatura que inicia
+                            «${this.draft?.sections?.[this.sectionAnchorSelection]?.title}».
+                            Las fotos que ya inician otra sección están
+                            deshabilitadas.
+                          </p>
+                          <button
+                            type="button"
+                            @click=${this.cancelSectionAnchor}
+                          >
+                            Cancelar selección de inicio
+                          </button>
+                        `
+                      : nothing
+                  }
                   <div class="order-grid">
                     ${photos.map((photo, index) => this.renderPhotoOrderItem(photo, index))}
                   </div>
@@ -1215,18 +1322,32 @@ export class AdminPage extends LitElement {
   }
 
   private renderPhotoOrderItem(photo: GalleryPhoto, index: number) {
+    const section = Object.values(this.draft?.sections ?? {}).find(
+      item => item.startPhotoId === photo.id,
+    );
     return html`<button
       type="button"
       class="order-photo ${photo.visible ? '' : 'is-hidden'}"
-      draggable="true"
+      draggable=${this.sectionAnchorSelection ? 'false' : 'true'}
+      ?disabled=${Boolean(this.sectionAnchorSelection && section && this.draft?.sections?.[this.sectionAnchorSelection] !== section)}
+      @click=${() => {
+        if (!this.sectionAnchorSelection) return;
+        this.updateAlbumSection(
+          this.sectionAnchorSelection,
+          'startPhotoId',
+          photo.id,
+        );
+        this.cancelSectionAnchor();
+      }}
       @dragstart=${(event: DragEvent) => this.startPhotoDrag(event, photo.id)}
       @dragend=${this.endPhotoDrag}
       @dragover=${(event: DragEvent) => event.preventDefault()}
       @drop=${() => this.dropPhoto(photo.id)}
-      aria-label=${`Mover fotografía ${index + 1}: ${photo.fileName}`}
+      aria-label=${`${this.sectionAnchorSelection ? 'Elegir inicio en fotografía' : 'Mover fotografía'} ${index + 1}: ${photo.fileName}`}
     >
       <img src=${photo.urls.thumbnail} alt=${photo.altText} loading="lazy" />
       <span class="order-number">${index + 1}</span>
+      ${section ? html`<span class="order-section-mark" title=${section.title}>${section.title}</span>` : nothing}
       ${photo.visible ? '' : html`<span class="order-visibility">Oculta</span>`}
     </button>`;
   }
@@ -1376,6 +1497,7 @@ export class AdminPage extends LitElement {
   }
 
   private readonly createAlbum = () => {
+    this.sectionAnchorSelection = '';
     this.draft = createDraftAlbum();
     this.photoBaseline = {};
     this.slugAutomatic = true;
@@ -1384,6 +1506,7 @@ export class AdminPage extends LitElement {
   };
 
   private selectAlbum(album: Album) {
+    this.sectionAnchorSelection = '';
     this.draft = structuredClone(album);
     this.rememberPhotos(album);
     this.slugAutomatic = false;
@@ -1425,6 +1548,8 @@ export class AdminPage extends LitElement {
       | 'category'
       | 'description';
     this.draft[name] = input.value;
+    if (name === 'country' && !isMexico(input.value))
+      delete this.draft.collection;
     if (name === 'slug') this.slugAutomatic = false;
     if (name === 'title' && this.slugAutomatic)
       this.draft.slug = slugify(input.value);
@@ -1436,6 +1561,243 @@ export class AdminPage extends LitElement {
     this.draft.slug = slugify(this.draft.slug);
     this.requestUpdate();
   };
+
+  private renderCollectionSelect(album: Album) {
+    const selected = albumCollection(album.country, album.collection) ?? '';
+    return html`<label>
+      Colección en México
+      <select
+        aria-label="Colección en México"
+        .value=${selected}
+        @change=${(event: Event) => {
+          if (!this.draft) return;
+          const collection = albumCollection(
+            this.draft.country,
+            (event.currentTarget as HTMLSelectElement).value,
+          );
+          if (collection) this.draft.collection = collection;
+          else delete this.draft.collection;
+          this.requestUpdate();
+        }}
+      >
+        <option value="" ?selected=${!selected}>Sin clasificar</option>
+        ${Object.entries(MEXICO_COLLECTIONS).map(
+          ([value, label]) =>
+            html`<option value=${value} ?selected=${selected === value}>
+              ${label}
+            </option>`,
+        )}
+      </select>
+    </label>`;
+  }
+
+  private renderSectionsEditor(album: Album, photos: GalleryPhoto[]) {
+    const indices = new Map(photos.map((photo, index) => [photo.id, index]));
+    const entries = Object.entries(album.sections ?? {}).sort(
+      ([, a], [, b]) =>
+        (indices.get(a.startPhotoId) ?? Infinity) -
+        (indices.get(b.startPhotoId) ?? Infinity),
+    );
+    const starts = new Set(entries.map(([, section]) => section.startPhotoId));
+    const runs = albumPhotoRuns(album);
+    return html`<section
+      class="sections-editor"
+      aria-label="Secciones del álbum"
+    >
+      <div class="toolbar">
+        <div>
+          <h2>Secciones del álbum</h2>
+          <p class="hint">
+            Divide el relato por lugares o momentos. Cada sección empieza en una
+            fotografía y continúa hasta la siguiente, sin cambiar el orden.
+          </p>
+        </div>
+        <button
+          type="button"
+          ?disabled=${!photos.some(photo => !starts.has(photo.id))}
+          @click=${this.addAlbumSection}
+        >
+          Agregar sección
+        </button>
+      </div>
+      ${
+        !photos.length
+          ? html`<p class="hint">Agrega fotografías para empezar.</p>`
+          : !entries.length
+            ? html`<p class="hint">
+                Sin secciones. El álbum se mostrará como una sola cuadrícula.
+              </p>`
+            : nothing
+      }
+      ${
+        entries.length
+          ? html`
+              <h3>Vista previa pública</h3>
+              ${
+                runs.length
+                  ? html`<div class="section-preview">
+                      ${runs.map(
+                        run =>
+                          html`<article>
+                            <img
+                              src=${run.photos[0]!.urls.thumbnail}
+                              alt=""
+                              loading="lazy"
+                            />
+                            <strong
+                              >${run.section?.title ?? 'Sin sección'}</strong
+                            >
+                            <small
+                              >${run.photos.length}
+                              ${run.photos.length === 1 ? 'foto visible' : 'fotos visibles'}</small
+                            >
+                          </article>`,
+                      )}
+                    </div>`
+                  : html`<p class="hint">No hay fotografías visibles.</p>`
+              }
+              <p class="hint">
+                Si ocultas una foto de inicio, la sección aparece desde la
+                siguiente foto visible de ese tramo. Las secciones sin fotos
+                visibles no se publican.
+              </p>
+            `
+          : nothing
+      }
+      ${repeat(
+        entries,
+        ([id]) => id,
+        ([id, section], index) => html`
+          <div
+            class="section-editor"
+            id=${'section-editor-' + id}
+            role="group"
+            aria-label=${'Sección ' + (index + 1)}
+          >
+            <div class="field-grid">
+              <label
+                >Título de sección
+                <input
+                  .value=${section.title}
+                  required
+                  maxlength="100"
+                  @input=${(event: Event) => this.updateAlbumSection(id, 'title', (event.currentTarget as HTMLInputElement).value)}
+                />
+              </label>
+              <label
+                >Fotografía de inicio
+                <select
+                  .value=${section.startPhotoId}
+                  @change=${(event: Event) => this.updateAlbumSection(id, 'startPhotoId', (event.currentTarget as HTMLSelectElement).value)}
+                >
+                  ${photos.map(
+                    (photo, photoIndex) => html`
+                      <option
+                        value=${photo.id}
+                        ?selected=${photo.id === section.startPhotoId}
+                        ?disabled=${photo.id !== section.startPhotoId && starts.has(photo.id)}
+                      >
+                        ${photoIndex + 1}.
+                        ${photo.fileName}${photo.visible ? '' : ' (oculta)'}
+                      </option>
+                    `,
+                  )}
+                </select>
+              </label>
+            </div>
+            <label
+              >Relato de la sección (opcional)
+              <textarea
+                .value=${section.description ?? ''}
+                maxlength="600"
+                @input=${(event: Event) => this.updateAlbumSection(id, 'description', (event.currentTarget as HTMLTextAreaElement).value)}
+              ></textarea>
+            </label>
+            <div class="actions">
+              <button
+                type="button"
+                @click=${() => this.chooseSectionAnchor(id)}
+              >
+                Elegir inicio en mosaico
+              </button>
+              <button type="button" @click=${() => this.removeAlbumSection(id)}>
+                Quitar sección
+              </button>
+            </div>
+          </div>
+        `,
+      )}
+    </section>`;
+  }
+
+  private chooseSectionAnchor(id: string) {
+    this.sectionAnchorSelection = id;
+    this.requestUpdate();
+    void this.updateComplete.then(() => {
+      const order =
+        this.shadowRoot?.querySelector<HTMLElement>('.order-editor');
+      order?.scrollIntoView({ block: 'start' });
+      order
+        ?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+        ?.focus({ preventScroll: true });
+    });
+  }
+
+  private readonly cancelSectionAnchor = () => {
+    const id = this.sectionAnchorSelection;
+    this.sectionAnchorSelection = '';
+    this.requestUpdate();
+    void this.updateComplete.then(() => {
+      const editor = this.shadowRoot?.getElementById('section-editor-' + id);
+      editor?.scrollIntoView({ block: 'start' });
+      editor
+        ?.querySelector<HTMLSelectElement>('select')
+        ?.focus({ preventScroll: true });
+    });
+  };
+
+  private readonly addAlbumSection = () => {
+    if (!this.draft) return;
+    const sections = (this.draft.sections ??= {});
+    const starts = new Set(
+      Object.values(sections).map(section => section.startPhotoId),
+    );
+    const unused = orderedPhotos(this.draft).filter(
+      photo => !starts.has(photo.id),
+    );
+    const first = unused.find(photo => photo.visible) ?? unused[0];
+    if (!first) return;
+    sections[crypto.randomUUID()] = {
+      title: 'Nueva sección',
+      startPhotoId: first.id,
+    };
+    this.requestUpdate();
+  };
+
+  private updateAlbumSection(
+    id: string,
+    field: keyof AlbumSection,
+    value: string,
+  ) {
+    const section = this.draft?.sections?.[id];
+    if (!section) return;
+    if (
+      field === 'startPhotoId' &&
+      Object.entries(this.draft?.sections ?? {}).some(
+        ([key, other]) => key !== id && other.startPhotoId === value,
+      )
+    )
+      return;
+    section[field] = value;
+    this.requestUpdate();
+  }
+
+  private removeAlbumSection(id: string) {
+    if (!this.draft?.sections) return;
+    delete this.draft.sections[id];
+    if (this.sectionAnchorSelection === id) this.sectionAnchorSelection = '';
+    this.requestUpdate();
+  }
 
   private renderCategorySelect(category: string) {
     const legacy =
@@ -1562,6 +1924,11 @@ export class AdminPage extends LitElement {
     );
     if (duplicate) {
       this.setError(new Error('Ya existe un álbum con esta URL corta.'));
+      return null;
+    }
+    const sectionError = sectionsError(this.draft);
+    if (sectionError) {
+      this.setError(new Error(sectionError));
       return null;
     }
     if (forPublishing) {
@@ -1896,6 +2263,18 @@ export class AdminPage extends LitElement {
   }
 
   private canRemovePhotos(ids: readonly string[]): boolean {
+    if (
+      Object.values(this.draft?.sections ?? {}).some(section =>
+        ids.includes(section.startPhotoId),
+      )
+    ) {
+      this.setError(
+        new Error(
+          'Elige una nueva fotografía de inicio o quita la sección antes de quitar su fotografía de inicio.',
+        ),
+      );
+      return false;
+    }
     if (
       this.draft?.status === 'published' &&
       !orderedPhotos(this.draft).some(

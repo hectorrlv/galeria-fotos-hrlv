@@ -6,6 +6,7 @@ import {
   type SharedPhoto,
   type StoredAlbum,
 } from '../models/gallery.js';
+import { editorialAlbum, sectionsError } from '../models/album-editorial.js';
 import { albumValues } from './album-data.js';
 import { publicAlbum } from './publication.js';
 
@@ -169,11 +170,14 @@ export const saveSharedAlbum = (
     );
   if (!resolved.coverPhotoId || !resolved.photos[resolved.coverPhotoId])
     resolved.coverPhotoId = albumCover(resolved)?.id ?? null;
-  state.albums[album.id] = storedAlbum(resolved);
+  const sectionError = sectionsError(resolved);
+  if (sectionError) throw new Error(sectionError);
+  const safeAlbum = editorialAlbum(resolved);
+  state.albums[album.id] = storedAlbum(safeAlbum);
   if (publish) {
     data.public ??= {};
     data.public.albums ??= {};
-    data.public.albums[album.id] = publicAlbum(resolved);
+    data.public.albums[album.id] = publicAlbum(safeAlbum);
   }
   if (publish && resolved.featured) {
     for (const other of Object.values(state.albums)) {
@@ -291,6 +295,16 @@ export const migrateSharedPhotos = (
         ? (ids.get(album.coverPhotoId) ?? null)
         : null,
     };
+    if (converted.sections)
+      converted.sections = Object.fromEntries(
+        Object.entries(converted.sections).map(([key, section]) => [
+          key,
+          {
+            ...section,
+            startPhotoId: ids.get(section.startPhotoId) ?? section.startPhotoId,
+          },
+        ]),
+      );
     data.private.albums![album.id] = storedAlbum(converted);
     const published = data.public?.albums?.[album.id];
     if (published) {
@@ -306,6 +320,17 @@ export const migrateSharedPhotos = (
       published.photoOrder = Object.values(published.photoOrder ?? {}).map(
         id => ids.get(id) ?? id,
       );
+      if (published.sections)
+        published.sections = Object.fromEntries(
+          Object.entries(published.sections).map(([key, section]) => [
+            key,
+            {
+              ...section,
+              startPhotoId:
+                ids.get(section.startPhotoId) ?? section.startPhotoId,
+            },
+          ]),
+        );
       published.coverPhotoId = published.coverPhotoId
         ? (ids.get(published.coverPhotoId) ?? published.coverPhotoId)
         : null;

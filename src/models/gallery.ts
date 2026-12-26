@@ -65,6 +65,14 @@ export type StoredAlbum = Omit<Album, 'photos'> & {
   photoRefs?: Record<string, AlbumPhotoReference>;
 };
 
+export type AlbumCollection = 'cdmx' | 'mexico-viajes';
+
+export interface AlbumSection {
+  title: string;
+  description?: string;
+  startPhotoId: string;
+}
+
 export interface Album {
   id: string;
   slug: string;
@@ -75,6 +83,8 @@ export interface Album {
   startDate: string;
   endDate: string;
   category: string;
+  collection?: AlbumCollection;
+  sections?: Record<string, AlbumSection>;
   coverPhotoId: string | null;
   photoOrder: string[];
   photos: Record<string, GalleryPhoto>;

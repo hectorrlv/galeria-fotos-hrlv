@@ -154,6 +154,30 @@ La generación de derivados ocurre en el navegador. El original se carga por
 separado y nunca se modifica. Retirar un álbum elimina su snapshot de Database,
 pero conserva el borrador privado y sus archivos.
 
+### Colecciones y secciones editoriales
+
+Para álbumes cuyo país es México, el editor ofrece **Colección en México**:
+Ciudad de México, Viajes por México o Sin clasificar. Es un dato editorial
+opcional, separado del tipo de paseo y de las ubicaciones de las fotografías.
+El catálogo muestra los filtros de colección al seleccionar México y solo cuando
+hay álbumes clasificados; los álbumes sin clasificar se mantienen en Todo México.
+
+En **Secciones del álbum**, agrega un título, una fotografía de inicio y, si lo
+deseas, un relato breve. Cada sección abarca ese punto del orden hasta la
+siguiente sección: el orden global del visor nunca se cambia al crear secciones.
+La vista previa muestra únicamente los tramos con fotos visibles. Si ocultas la
+foto inicial, el snapshot público referencia la primera foto visible del tramo;
+si todo está oculto, el encabezado y su relato no se publican. Para quitar una
+foto de inicio, primero cambia el inicio o retira la sección. Reordenar fotos
+manualmente puede cambiar los tramos; revisa la vista previa antes de guardar.
+
+Los campos opcionales `collection` y `sections` viven en cada álbum, no en la
+fotografía compartida; las secciones de otros álbumes, los IDs de fotos, los
+likes y los archivos originales se conservan. Guardar un borrador no publica
+sus secciones. Los álbumes anteriores funcionan sin migración; al no tener
+secciones se muestran con la cuadrícula original. Cada sección publicada aparece
+en el índice de lugares del álbum; no requiere cambiar su URL.
+
 ### Ubicación de las fotografías
 
 Las nuevas subidas leen la fecha y las coordenadas GPS del original. La ubicación

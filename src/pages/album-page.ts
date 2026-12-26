@@ -4,7 +4,17 @@ import '../components/photo-viewer.js';
 import '../components/photo-like.js';
 import { photoLikes } from '../firebase/photo-likes-service.js';
 import { GalleryRepository } from '../firebase/gallery-repository.js';
-import { albumCover, orderedPhotos, type Album } from '../models/gallery.js';
+import {
+  albumPhotoRuns,
+  albumCollection,
+  MEXICO_COLLECTIONS,
+} from '../models/album-editorial.js';
+import {
+  albumCover,
+  orderedPhotos,
+  type Album,
+  type GalleryPhoto,
+} from '../models/gallery.js';
 import { photoAlt } from '../models/photo-alt.js';
 import { formatAlbumDates } from '../models/date-range.js';
 import { albumPath } from '../navigation/routes.js';
@@ -22,6 +32,7 @@ export class AlbumPage extends LitElement {
   private albums: Album[] = [];
   private loading = true;
   private viewerIndex = 0;
+  private initialPlaceHandled = false;
   private unsubscribe?: () => void;
 
   static styles = [
@@ -96,6 +107,77 @@ export class AlbumPage extends LitElement {
       dd {
         margin: 0;
         text-align: right;
+      }
+
+      .places {
+        display: grid;
+        gap: 0.65rem;
+        padding-block: 1rem;
+        border-block: 1px solid var(--color-border);
+      }
+
+      .places ul {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .places a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.75rem;
+        padding-inline: 0.85rem;
+        border-radius: 0.25rem;
+        border: 1px solid var(--color-border);
+        color: var(--color-accent);
+        background: var(--color-surface);
+        text-decoration: none;
+        font-size: 0.88rem;
+      }
+
+      .places a:hover,
+      .places a:focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 2px;
+      }
+
+      .photo-section {
+        display: grid;
+        gap: 0.85rem;
+      }
+
+      .photo-section + .photo-section {
+        margin-top: clamp(1.75rem, 4vw, 3rem);
+      }
+
+      .place-heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        scroll-margin-top: 7rem;
+      }
+
+      .place-heading h2 {
+        margin: 0;
+        font-size: clamp(1.6rem, 4vw, 2.3rem);
+      }
+
+      .place-heading span {
+        color: var(--color-text-muted);
+        font-size: 0.85rem;
+      }
+
+      .place-note {
+        color: var(--color-text-muted);
+        max-width: 65ch;
+        line-height: 1.55;
+        white-space: pre-line;
+        overflow-wrap: anywhere;
       }
 
       .photos {
@@ -207,6 +289,8 @@ export class AlbumPage extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    this.initialPlaceHandled = false;
+    window.addEventListener('hashchange', this.handlePlaceHash);
     this.unsubscribe = this.repository.subscribePublicAlbums(albums => {
       this.albums = albums;
       this.loading = false;
@@ -215,6 +299,7 @@ export class AlbumPage extends LitElement {
   }
 
   disconnectedCallback() {
+    window.removeEventListener('hashchange', this.handlePlaceHash);
     this.unsubscribe?.();
     super.disconnectedCallback();
   }
@@ -239,6 +324,10 @@ export class AlbumPage extends LitElement {
     }
     const photos = orderedPhotos(album).filter(photo => photo.visible);
     const cover = albumCover(album);
+    const collection = albumCollection(album.country, album.collection);
+    const runs = albumPhotoRuns(album);
+    const places = runs.filter(run => run.section);
+    const positions = new Map(photos.map((photo, index) => [photo.id, index]));
     const currentIndex = this.albums.findIndex(item => item.id === album.id);
     const previous = this.albums[currentIndex + 1];
     const next = this.albums[currentIndex - 1];
@@ -291,6 +380,14 @@ export class AlbumPage extends LitElement {
             <dt>País</dt>
             <dd>${album.country || '—'}</dd>
           </div>
+          ${
+            collection
+              ? html`<div>
+                  <dt>Colección</dt>
+                  <dd>${MEXICO_COLLECTIONS[collection]}</dd>
+                </div>`
+              : ''
+          }
           <div>
             <dt>Fecha</dt>
             <dd>${formatAlbumDates(album.startDate, album.endDate) || '—'}</dd>
@@ -302,35 +399,61 @@ export class AlbumPage extends LitElement {
         </dl>
       </section>
 
+      ${
+        places.length
+          ? html`
+              <nav class="places" aria-label="Lugares del álbum">
+                <span class="eyebrow">Explorar por lugar</span>
+                <ul>
+                  ${places.map(
+                    run =>
+                      html`<li>
+                        <a
+                          href=${'#lugar-' + run.id}
+                          @click=${(event: MouseEvent) => this.jumpToPlace(event, run.id)}
+                          >${run.section!.title}</a
+                        >
+                      </li>`,
+                  )}
+                </ul>
+              </nav>
+            `
+          : ''
+      }
       <section aria-label="Fotografías del álbum">
-        <div class="photos">
-          ${photos.map(
-            (photo, index) =>
-              html`<div
-                class="photo-card"
-                style=${`--ratio: ${Math.max(0.65, photo.width / photo.height)}`}
-              >
-                <button
-                  class="photo"
-                  @click=${() => this.openViewer(index)}
-                  aria-label=${`Abrir fotografía ${index + 1}: ${photoAlt(photo)}`}
-                >
-                  <img
-                    src=${photo.urls.grid}
-                    alt=${photoAlt(photo)}
-                    loading="lazy"
-                    width=${photo.width}
-                    height=${photo.height}
-                  />
-                </button>
-                <photo-like
-                  .photoId=${photo.id}
-                  .albumId=${album.id}
-                  .service=${this.likesService}
-                ></photo-like>
-              </div>`,
-          )}
-        </div>
+        ${
+          places.length
+            ? runs.map(
+                run => html`
+                  <section class="photo-section">
+                    ${
+                      run.section
+                        ? html`
+                            <div
+                              class="place-heading"
+                              id=${'lugar-' + run.id}
+                              tabindex="-1"
+                            >
+                              <h2>${run.section.title}</h2>
+                              <span
+                                >${run.photos.length}
+                                ${run.photos.length === 1 ? 'fotografía' : 'fotografías'}</span
+                              >
+                            </div>
+                            ${run.section.description ? html`<p class="place-note">${run.section.description}</p>` : ''}
+                          `
+                        : ''
+                    }
+                    <div class="photos">
+                      ${run.photos.map(photo => this.renderPhoto(photo, positions.get(photo.id)!, album.id))}
+                    </div>
+                  </section>
+                `,
+              )
+            : html`<div class="photos">
+                ${photos.map((photo, index) => this.renderPhoto(photo, index, album.id))}
+              </div>`
+        }
       </section>
 
       ${
@@ -370,6 +493,77 @@ export class AlbumPage extends LitElement {
         @viewer-close=${this.restorePhotoFocus}
       ></photo-viewer>
     </div>`;
+  }
+
+  private renderPhoto(photo: GalleryPhoto, index: number, albumId: string) {
+    return html`<div
+      class="photo-card"
+      style=${`--ratio: ${Math.max(0.65, photo.width / photo.height)}`}
+    >
+      <button
+        class="photo"
+        @click=${() => this.openViewer(index)}
+        aria-label=${`Abrir fotografía ${index + 1}: ${photoAlt(photo)}`}
+      >
+        <img
+          src=${photo.urls.grid}
+          alt=${photoAlt(photo)}
+          loading="lazy"
+          width=${photo.width}
+          height=${photo.height}
+        />
+      </button>
+      <photo-like
+        .photoId=${photo.id}
+        .albumId=${albumId}
+        .service=${this.likesService}
+      ></photo-like>
+    </div>`;
+  }
+
+  protected updated() {
+    // A link opened in a new tab can include a place hash. Shadow DOM anchors
+    // need explicit focus/scroll after Firebase has supplied the album.
+    if (
+      this.initialPlaceHandled ||
+      this.loading ||
+      !location.hash.startsWith('#lugar-') ||
+      !this.shadowRoot?.getElementById(location.hash.slice(1))
+    )
+      return;
+    this.initialPlaceHandled = true;
+    this.handlePlaceHash();
+  }
+
+  private readonly handlePlaceHash = () => {
+    if (!location.hash.startsWith('#lugar-')) return;
+    // Native same-document history navigation may first run GalleryRouter's
+    // popstate restoration. Wait for the current render to settle before the jump.
+    void this.updateComplete.then(() =>
+      requestAnimationFrame(() => {
+        if (this.isConnected) this.scrollToPlace(location.hash.slice(1));
+      }),
+    );
+  };
+
+  private jumpToPlace(event: MouseEvent, id: string) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    event.preventDefault();
+    const hash = '#lugar-' + id;
+    history.replaceState(
+      history.state,
+      '',
+      location.pathname + location.search + hash,
+    );
+    this.scrollToPlace('lugar-' + id);
+  }
+
+  private scrollToPlace(id: string) {
+    const heading = this.shadowRoot?.getElementById(id);
+    if (!heading) return;
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: 'start' });
   }
 
   private readonly restorePhotoFocus = () => {

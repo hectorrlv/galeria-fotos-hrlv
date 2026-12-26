@@ -1,3 +1,4 @@
+import { editorialAlbum, publicSections } from '../models/album-editorial.js';
 import type { Album, GalleryPhoto } from '../models/gallery.js';
 
 const publicPhoto = (photo: GalleryPhoto): GalleryPhoto => {
@@ -6,16 +7,22 @@ const publicPhoto = (photo: GalleryPhoto): GalleryPhoto => {
   return safePhoto;
 };
 
-export const publicAlbum = (album: Album): Album => ({
-  ...album,
-  status: 'published',
-  photos: Object.fromEntries(
-    Object.entries(album.photos)
-      .filter(([, photo]) => photo.visible)
-      .map(([id, photo]) => [id, publicPhoto(photo)]),
-  ),
-  photoOrder: album.photoOrder.filter(id => album.photos[id]?.visible),
-});
+export const publicAlbum = (album: Album): Album => {
+  const safe = editorialAlbum(album);
+  delete safe.sections;
+  const sections = publicSections(album);
+  return {
+    ...safe,
+    ...(Object.keys(sections).length ? { sections } : {}),
+    status: 'published',
+    photos: Object.fromEntries(
+      Object.entries(album.photos)
+        .filter(([, photo]) => photo.visible)
+        .map(([id, photo]) => [id, publicPhoto(photo)]),
+    ),
+    photoOrder: album.photoOrder.filter(id => album.photos[id]?.visible),
+  };
+};
 
 export const publicationChanges = (
   album: Album,
