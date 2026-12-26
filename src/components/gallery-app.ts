@@ -1,4 +1,5 @@
-import { Router } from '@lit-labs/router';
+import { keyed } from 'lit/directives/keyed.js';
+import { GalleryRouter } from '../navigation/gallery-router.js';
 import { LitElement, css, html } from 'lit';
 import { getFirebaseServices } from '../firebase/client.js';
 import { publicNavigation } from '../navigation/routes.js';
@@ -11,7 +12,7 @@ import '../pages/home-page.js';
 import '../pages/not-found-page.js';
 
 export class GalleryApp extends LitElement {
-  private readonly routes = new Router(this, [
+  private readonly routes = new GalleryRouter(this, [
     { path: '/', render: () => html`<home-page></home-page>` },
     { path: '/albumes', render: () => html`<albums-page></albums-page>` },
     {
@@ -186,9 +187,16 @@ export class GalleryApp extends LitElement {
     `,
   ];
 
+  private readonly skipToContent = (event: MouseEvent) => {
+    event.preventDefault();
+    this.renderRoot.querySelector<HTMLElement>('#content')?.focus();
+  };
+
   render() {
     return html`
-      <a class="skip-link" href="#content">Saltar al contenido</a>
+      <a class="skip-link" href="#content" @click=${this.skipToContent}
+        >Saltar al contenido</a
+      >
       <header>
         <div class="header-inner">
           <a class="brand" href="/">
@@ -214,7 +222,9 @@ export class GalleryApp extends LitElement {
           </details>
         </div>
       </header>
-      <main id="content" tabindex="-1">${this.routes.outlet()}</main>
+      <main id="content" tabindex="-1">
+        ${keyed(location.pathname + location.search, this.routes.outlet())}
+      </main>
       <footer>
         <span>Galería HRLV</span>
         <span>Fotografías y relatos de viaje</span>

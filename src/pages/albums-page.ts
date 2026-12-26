@@ -3,7 +3,7 @@ import '../components/album-card.js';
 import { GalleryRepository } from '../firebase/gallery-repository.js';
 import type { Album } from '../models/gallery.js';
 import { sortAlbums, type AlbumSortOrder } from '../models/album-order.js';
-import { pageStyles } from './page-styles.js';
+import { compactPageStyles, pageStyles } from './page-styles.js';
 
 export class AlbumsPage extends LitElement {
   private readonly repository = new GalleryRepository();
@@ -17,6 +17,7 @@ export class AlbumsPage extends LitElement {
 
   static styles = [
     pageStyles,
+    compactPageStyles,
     css`
       .filters {
         display: grid;
@@ -26,6 +27,35 @@ export class AlbumsPage extends LitElement {
         border: 1px solid var(--color-border);
         border-radius: 0.4rem;
         background: var(--color-surface);
+      }
+
+      .filter-summary {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        margin-top: 0.85rem;
+      }
+
+      .reset-filters {
+        min-height: 2.75rem;
+        padding: 0.5rem 1rem;
+        border: 1px solid var(--color-border);
+        border-radius: 0.25rem;
+        background: var(--color-surface);
+        color: var(--color-accent);
+        cursor: pointer;
+      }
+
+      .reset-filters:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+
+      .reset-filters:focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 3px;
       }
 
       label {
@@ -128,10 +158,23 @@ export class AlbumsPage extends LitElement {
               </select>
             </label>
           </div>
+          <div class="filter-summary">
+            <p role="status">
+              ${this.loading ? 'Cargando álbumes…' : `${filtered.length} ${filtered.length === 1 ? 'álbum' : 'álbumes'}`}
+            </p>
+            <button
+              class="reset-filters"
+              type="button"
+              ?disabled=${!this.year && !this.country && !this.category && this.sort === 'date-desc'}
+              @click=${this.resetFilters}
+            >
+              Limpiar filtros
+            </button>
+          </div>
         </section>
         ${
           this.loading
-            ? html`<p role="status">Cargando álbumes…</p>`
+            ? null
             : filtered.length
               ? html`<section class="cards">
                   ${filtered.map(
@@ -141,6 +184,20 @@ export class AlbumsPage extends LitElement {
               : html`<section class="empty">
                   <h2>No hay álbumes para estos filtros</h2>
                   <p>Prueba otra combinación o vuelve a mostrar todos.</p>
+                  ${
+                    this.year ||
+                    this.country ||
+                    this.category ||
+                    this.sort !== 'date-desc'
+                      ? html`<button
+                          class="reset-filters"
+                          type="button"
+                          @click=${this.resetFilters}
+                        >
+                          Mostrar todos
+                        </button>`
+                      : ''
+                  }
                 </section>`
         }
       </div>
@@ -178,15 +235,29 @@ export class AlbumsPage extends LitElement {
     if (select.name === 'category') this.category = select.value;
     if (select.name === 'sort')
       this.sort = select.value === 'date-asc' ? 'date-asc' : 'date-desc';
+    this.updateFilters();
+  };
+
+  private readonly resetFilters = () => {
+    this.year = this.country = this.category = '';
+    this.sort = 'date-desc';
+    this.updateFilters();
+  };
+
+  private updateFilters() {
     const params = new URLSearchParams();
     if (this.year) params.set('year', this.year);
     if (this.country) params.set('country', this.country);
     if (this.category) params.set('category', this.category);
     if (this.sort === 'date-asc') params.set('sort', this.sort);
     const query = params.toString();
-    window.history.replaceState({}, '', `/albumes${query ? `?${query}` : ''}`);
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `/albumes${query ? `?${query}` : ''}`,
+    );
     this.requestUpdate();
-  };
+  }
 }
 
 customElements.define('albums-page', AlbumsPage);

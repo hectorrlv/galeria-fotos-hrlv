@@ -8,7 +8,7 @@ import {
   type SiteConfig,
 } from '../models/gallery.js';
 import { albumPath } from '../navigation/routes.js';
-import { pageStyles } from './page-styles.js';
+import { compactPageStyles, pageStyles } from './page-styles.js';
 
 export class HomePage extends LitElement {
   private readonly repository = new GalleryRepository();
@@ -21,15 +21,20 @@ export class HomePage extends LitElement {
 
   static styles = [
     pageStyles,
+    compactPageStyles,
     css`
+      .page {
+        padding-top: clamp(1rem, 3vw, 2.5rem);
+      }
+
       .hero {
         position: relative;
-        min-height: min(78vh, 50rem);
+        min-height: min(60svh, 39rem);
         display: grid;
         align-content: end;
         overflow: hidden;
         margin-inline: calc(var(--space-page) * -1);
-        padding: clamp(2rem, 7vw, 6rem) var(--space-page);
+        padding: clamp(1.5rem, 4vw, 3rem) var(--space-page);
         border-radius: 0 0 0.5rem 0.5rem;
         isolation: isolate;
       }

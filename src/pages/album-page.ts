@@ -5,9 +5,11 @@ import '../components/photo-like.js';
 import { photoLikes } from '../firebase/photo-likes-service.js';
 import { GalleryRepository } from '../firebase/gallery-repository.js';
 import { albumCover, orderedPhotos, type Album } from '../models/gallery.js';
+import { photoAlt } from '../models/photo-alt.js';
+import { formatAlbumDates } from '../models/date-range.js';
 import { albumPath } from '../navigation/routes.js';
 import type { PhotoViewer } from '../components/photo-viewer.js';
-import { pageStyles } from './page-styles.js';
+import { compactPageStyles, pageStyles } from './page-styles.js';
 
 export class AlbumPage extends LitElement {
   static properties = {
@@ -24,15 +26,16 @@ export class AlbumPage extends LitElement {
 
   static styles = [
     pageStyles,
+    compactPageStyles,
     css`
       .cover {
         position: relative;
-        min-height: min(75vh, 50rem);
+        min-height: min(52svh, 38rem);
         display: grid;
         align-content: end;
         overflow: hidden;
         margin-inline: calc(var(--space-page) * -1);
-        padding: clamp(2rem, 7vw, 6rem) var(--space-page);
+        padding: clamp(1.5rem, 4vw, 3rem) var(--space-page);
         isolation: isolate;
       }
 
@@ -61,10 +64,14 @@ export class AlbumPage extends LitElement {
         gap: 1rem;
       }
 
+      .back-link {
+        justify-self: start;
+      }
+
       .story {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(16rem, 0.55fr);
-        gap: clamp(2rem, 7vw, 6rem);
+        gap: clamp(1.5rem, 4vw, 3rem);
       }
 
       .facts {
@@ -245,6 +252,7 @@ export class AlbumPage extends LitElement {
       .slice(0, 3);
 
     return html`<div class="page">
+      <a class="text-link back-link" href="/albumes">← Volver a álbumes</a>
       <section
         class="cover"
         style=${
@@ -257,7 +265,11 @@ export class AlbumPage extends LitElement {
           <span class="eyebrow">${album.category || 'Viaje'}</span>
           <h1>${album.title}</h1>
           <p class="lead">
-            ${[album.location, album.country, this.dateRange(album)]
+            ${[
+              album.location,
+              album.country,
+              formatAlbumDates(album.startDate, album.endDate),
+            ]
               .filter(Boolean)
               .join(' · ')}
           </p>
@@ -281,7 +293,7 @@ export class AlbumPage extends LitElement {
           </div>
           <div>
             <dt>Fecha</dt>
-            <dd>${this.dateRange(album) || '—'}</dd>
+            <dd>${formatAlbumDates(album.startDate, album.endDate) || '—'}</dd>
           </div>
           <div>
             <dt>Fotografías</dt>
@@ -301,11 +313,11 @@ export class AlbumPage extends LitElement {
                 <button
                   class="photo"
                   @click=${() => this.openViewer(index)}
-                  aria-label=${`Abrir fotografía ${index + 1}: ${photo.altText}`}
+                  aria-label=${`Abrir fotografía ${index + 1}: ${photoAlt(photo)}`}
                 >
                   <img
                     src=${photo.urls.grid}
-                    alt=${photo.altText}
+                    alt=${photoAlt(photo)}
                     loading="lazy"
                     width=${photo.width}
                     height=${photo.height}
@@ -355,22 +367,16 @@ export class AlbumPage extends LitElement {
         .photos=${photos}
         .index=${this.viewerIndex}
         .likesService=${this.likesService}
+        @viewer-close=${this.restorePhotoFocus}
       ></photo-viewer>
     </div>`;
   }
 
-  private dateRange(album: Album): string {
-    if (!album.startDate) return '';
-    const format = (value: string) =>
-      new Intl.DateTimeFormat('es-MX', {
-        month: 'short',
-        year: 'numeric',
-        timeZone: 'UTC',
-      }).format(new Date(`${value}T00:00:00Z`));
-    if (!album.endDate || album.endDate === album.startDate)
-      return format(album.startDate);
-    return `${format(album.startDate)} – ${format(album.endDate)}`;
-  }
+  private readonly restorePhotoFocus = () => {
+    this.renderRoot
+      .querySelectorAll<HTMLButtonElement>('.photo')
+      [this.viewerIndex]?.focus({ preventScroll: true });
+  };
 
   private openViewer(index: number) {
     this.viewerIndex = index;

@@ -1,5 +1,6 @@
 import { LitElement, css, html } from 'lit';
 import { albumCover, type Album } from '../models/gallery.js';
+import { photoAlt } from '../models/photo-alt.js';
 import { albumPath } from '../navigation/routes.js';
 
 export class AlbumCard extends LitElement {
@@ -93,7 +94,7 @@ export class AlbumCard extends LitElement {
               cover?.urls.grid
                 ? html`<img
                     src=${cover.urls.grid}
-                    alt=${cover.altText || `Portada de ${this.album.title}`}
+                    alt=${photoAlt(cover)}
                     loading="lazy"
                   />`
                 : ''

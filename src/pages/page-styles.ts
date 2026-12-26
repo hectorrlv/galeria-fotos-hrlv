@@ -96,3 +96,14 @@ export const pageStyles = css`
     font: inherit;
   }
 `;
+
+export const compactPageStyles = css`
+  .page {
+    gap: clamp(1.75rem, 4vw, 3.5rem);
+    padding-block: clamp(1.5rem, 4vw, 3.5rem);
+  }
+
+  .intro {
+    min-height: 0;
+  }
+`;
