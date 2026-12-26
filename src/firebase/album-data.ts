@@ -4,6 +4,7 @@ import type {
   GalleryPhoto,
   SharedPhoto,
 } from '../models/gallery.js';
+import { editorialAlbum } from '../models/album-editorial.js';
 import { sortAlbums } from '../models/album-order.js';
 
 type StoredAlbum = Omit<
@@ -25,33 +26,34 @@ export const albumValues = (
   if (!value || typeof value !== 'object') return [];
   return sortAlbums(
     Object.values(value as Record<string, StoredAlbum>).map(
-      ({ photoRefs, ...album }) => ({
-        ...album,
-        photos: photoRefs
-          ? Object.fromEntries(
-              Object.entries(photoRefs).flatMap(([id, membership]) => {
-                const photo = photos[id];
-                return photo
-                  ? [
-                      [
-                        id,
-                        {
-                          ...photo,
-                          albumId: album.id,
-                          visible: membership.visible,
-                        } satisfies GalleryPhoto,
-                      ],
-                    ]
-                  : [];
-              }),
-            )
-          : (album.photos ?? {}),
-        photoOrder: Object.values(album.photoOrder ?? {}).filter(
-          (id): id is string => typeof id === 'string',
-        ),
-        coverPhotoId: album.coverPhotoId ?? null,
-        publishedAt: album.publishedAt ?? null,
-      }),
+      ({ photoRefs, ...album }) =>
+        editorialAlbum({
+          ...album,
+          photos: photoRefs
+            ? Object.fromEntries(
+                Object.entries(photoRefs).flatMap(([id, membership]) => {
+                  const photo = photos[id];
+                  return photo
+                    ? [
+                        [
+                          id,
+                          {
+                            ...photo,
+                            albumId: album.id,
+                            visible: membership.visible,
+                          } satisfies GalleryPhoto,
+                        ],
+                      ]
+                    : [];
+                }),
+              )
+            : (album.photos ?? {}),
+          photoOrder: Object.values(album.photoOrder ?? {}).filter(
+            (id): id is string => typeof id === 'string',
+          ),
+          coverPhotoId: album.coverPhotoId ?? null,
+          publishedAt: album.publishedAt ?? null,
+        }),
     ),
   );
 };

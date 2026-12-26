@@ -184,7 +184,10 @@ test('keeps the photo viewer close control and long caption inside the viewport'
   expect(bounds.viewport?.bottom).toBeLessThanOrEqual(
     page.viewportSize()?.height ?? 0,
   );
-  expect(bounds.image?.bottom).toBeLessThanOrEqual(bounds.caption?.top ?? 0);
+  expect(bounds.image?.top).toBeCloseTo(bounds.viewport?.top ?? 0, 0);
+  expect(bounds.image?.bottom).toBeCloseTo(bounds.viewport?.bottom ?? 0, 0);
+  expect(bounds.image?.left).toBeCloseTo(bounds.viewport?.left ?? 0, 0);
+  expect(bounds.image?.right).toBeCloseTo(bounds.viewport?.right ?? 0, 0);
   for (const target of bounds.targets) {
     expect(target?.left).toBeGreaterThanOrEqual(0);
     expect(target?.top).toBeGreaterThanOrEqual(0);
@@ -216,7 +219,7 @@ test('keeps the photo viewer close control and long caption inside the viewport'
   ).toHaveCount(0);
 });
 
-test('navigates and zooms photos without visible navigation buttons', async ({
+test('navigates and zooms photos using controls, keyboard and gestures', async ({
   page,
 }) => {
   await page.goto('/');
@@ -255,6 +258,10 @@ test('navigates and zooms photos without visible navigation buttons', async ({
     element['open'] = true;
   });
 
+  await viewer.getByRole('button', { name: 'Fotografía siguiente' }).click();
+  await expect(viewer).toContainText('2 / 2');
+  await viewer.getByRole('button', { name: 'Fotografía anterior' }).click();
+  await expect(viewer).toContainText('1 / 2');
   await page.keyboard.press('ArrowRight');
   await expect(viewer).toContainText('2 / 2');
   await page.keyboard.press('ArrowLeft');

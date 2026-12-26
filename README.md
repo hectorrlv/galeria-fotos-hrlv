@@ -154,6 +154,56 @@ La generación de derivados ocurre en el navegador. El original se carga por
 separado y nunca se modifica. Retirar un álbum elimina su snapshot de Database,
 pero conserva el borrador privado y sus archivos.
 
+### Colecciones y secciones editoriales
+
+Para álbumes cuyo país es México, el editor ofrece **Colección en México**:
+Ciudad de México, Viajes por México o Sin clasificar. Es un dato editorial
+opcional, separado del tipo de paseo y de las ubicaciones de las fotografías.
+El catálogo muestra los filtros de colección al seleccionar México y solo cuando
+hay álbumes clasificados; los álbumes sin clasificar se mantienen en Todo México.
+
+En **Secciones del álbum**, agrega un título, una fotografía de inicio y, si lo
+deseas, un relato breve. Cada sección abarca ese punto del orden hasta la
+siguiente sección: el orden global del visor nunca se cambia al crear secciones.
+La vista previa muestra únicamente los tramos con fotos visibles. Si ocultas la
+foto inicial, el snapshot público referencia la primera foto visible del tramo;
+si todo está oculto, el encabezado y su relato no se publican. Para quitar una
+foto de inicio, primero cambia el inicio o retira la sección. Reordenar fotos
+manualmente puede cambiar los tramos; revisa la vista previa antes de guardar.
+
+Los campos opcionales `collection` y `sections` viven en cada álbum, no en la
+fotografía compartida; las secciones de otros álbumes, los IDs de fotos, los
+likes y los archivos originales se conservan. Guardar un borrador no publica
+sus secciones. Los álbumes anteriores funcionan sin migración; al no tener
+secciones se muestran con la cuadrícula original. Cada sección publicada aparece
+en el índice de lugares del álbum; no requiere cambiar su URL.
+
+### Buscar y compartir fotografías
+
+En **Álbumes**, el buscador consulta los snapshots públicos ya cargados en
+memoria. Ignora mayúsculas y acentos y distingue resultados de álbumes, lugares
+(secciones) y fotografías. Busca los títulos, relatos, clasificación, año, pies
+de foto y lugares públicos registrados; no busca originales, nombres de archivo,
+EXIF privado, fotos invisibles o borradores. La consulta se combina con los
+filtros y aparece en la URL, por ejemplo `/albumes?q=toronto`. La relevancia
+ordena coincidencias; las fechas elegidas en el filtro desempatan. Los
+resultados fotográficos se muestran de doce en doce.
+
+El visor permite copiar un enlace con ID estable, por ejemplo
+`/album/canada?foto=ID_DE_LA_FOTO`. Este enlace no depende del número de
+fotografía en la cuadrícula. Si se abre el visor desde un álbum, Atrás lo cierra;
+si se abrió un enlace directo, el botón de cierre mantiene al visitante en el
+álbum. Al recorrer fotos, la URL refleja la foto actual sin agregar una entrada
+por cada paso. Los enlaces de lugar `#lugar-…` siguen siendo válidos. Cuando un
+ID ya no pertenece a una foto visible, el álbum permanece accesible y muestra
+un aviso. Copiar el enlace no crea una identidad de visitante ni un voto.
+
+La portada de inicio muestra hasta cuatro destinos a partir de los álbumes
+publicados (incluida CDMX si existe). Las recomendaciones del álbum consideran
+destinos o colecciones comunes, no únicamente coincidencias de año. Estas
+mejoras no requieren una migración, un servicio de búsqueda externo ni cambios
+en las reglas de Firebase.
+
 ### Ubicación de las fotografías
 
 Las nuevas subidas leen la fecha y las coordenadas GPS del original. La ubicación
@@ -288,3 +338,42 @@ firebase emulators:exec --project demo-gallery-shared --only database \
 Estas pruebas rechazan direcciones de emulador que no sean locales. Cubren
 permisos, asociaciones, propagación pública, conflictos entre sesiones y
 reintentos de eliminación sin tocar servicios reales.
+
+### Rendimiento, accesibilidad y metadatos públicos (Sprint 4)
+
+- Miniaturas y portadas usan `srcset` y `sizes`, con las dimensiones de las
+  variantes existentes (640, 1600 y 2560 px en el lado mayor, sin escalar
+  originales). La cuadrícula nunca solicita la variante del visor. La portada
+  puede escoger una variante de mayor resolución cuando el dispositivo lo
+  necesita.
+- Los controles de Me gusta de la cuadrícula empiezan a observar el contador y el
+  voto únicamente al acercarse a la ventana (margen de 1000 px); el visor sigue
+  observando inmediatamente. La identidad y las operaciones de Like no cambian.
+- Los filtros usan dos columnas en pantallas estrechas. Los nombres accesibles
+  no repiten la descripción de las imágenes decorativas; la animación se reduce
+  con la preferencia del sistema. Los atajos del navegador (Ctrl/⌘ y zoom) no se
+  interceptan en el visor.
+- EXIF se carga al analizar una fotografía, no al abrir una página pública.
+- El build genera HTML específico para las rutas estables de catálogo, Acerca de
+  y estudio privado, además de metadatos compartidos seguros en el fallback
+  SPA. Los títulos, descripciones, portadas y URL canónicas de álbumes se
+  actualizan al cargar su snapshot público; un enlace `?foto=` conserva la
+  canónica del álbum. No se genera HTML de álbumes a partir de una copia
+  persistente de Firebase: después de retirar un álbum o una portada, una copia
+  estática podría seguir revelando sus datos. Los servicios sociales que no
+  ejecutan JavaScript mostrarán la vista previa genérica de la galería para
+  enlaces a álbum/foto; resolverlo requiere un mecanismo que se actualice con
+  las operaciones editoriales y se evalúa por separado.
+- Solo el workflow de producción establece `GALLERY_INDEXABLE=1`. Develop,
+  emuladores, pruebas y builds manuales por defecto entregan `noindex, nofollow`
+  desde el HTML, sin URLs en el sitemap. El documento robots permite leer esa
+  instrucción. En producción el sitemap enumera las rutas públicas estables
+  (`/`, `/albumes` y `/acerca-de`); los álbumes se descubren a través del
+  catálogo. El estudio privado conserva `noindex` y un encabezado X-Robots-Tag
+  de Hosting; estas etiquetas no son controles de acceso. No cambian las reglas
+  de Database, Storage ni autenticación.
+- Antes de un release, validar el HTML crudo y el encabezado del estudio
+  privado, comprobar las rutas con JavaScript y probar la portada y el visor en
+  móvil y escritorio. El despliegue de código y la aplicación de secciones,
+  portadas y relatos aprobados son operaciones independientes. La semilla del
+  emulador nunca se importa a producción.

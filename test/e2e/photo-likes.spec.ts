@@ -241,3 +241,43 @@ test('disables both controls while saving and restores confirmed state on a reje
   await expect(viewerButton).toHaveText('0');
   await expect(viewerButton).toBeEnabled();
 });
+
+test('direct photo links and copying are read-only until a like is pressed', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async () => undefined },
+    });
+  });
+  await page.goto('/album/viaje?foto=p');
+  const viewer = page.locator('photo-viewer');
+  const like = viewer.locator('photo-like').getByRole('button');
+  await expect(viewer).toHaveAttribute('open');
+  await expect(like).toBeEnabled();
+  await expect(like).toHaveText('0');
+  expect(await identity(page)).toBeNull();
+  await viewer
+    .getByRole('button', { name: 'Copiar enlace a esta fotografía' })
+    .click();
+  await expect(viewer.getByText('Enlace copiado.')).toBeVisible();
+  expect(await identity(page)).toBeNull();
+  await viewer.getByRole('button', { name: 'Cerrar visor' }).click();
+  await expect(viewer).not.toHaveAttribute('open');
+  expect(await identity(page)).toBeNull();
+  await page
+    .getByRole('button', { name: 'Abrir fotografía 1: Paisaje p' })
+    .click();
+  await like.click();
+  await expect(like).toHaveText('1');
+  await expect(like).toBeEnabled();
+  const uid = await identity(page);
+  expect(uid).toBeTruthy();
+  await viewer.getByRole('button', { name: 'Cerrar visor' }).click();
+  const grid = gridLike(page).getByRole('button');
+  await expect(grid).toHaveText('1');
+  await grid.click();
+  await expect(grid).toHaveText('0');
+  expect(await identity(page)).toBe(uid);
+});

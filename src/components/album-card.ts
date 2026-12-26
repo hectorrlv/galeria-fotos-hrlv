@@ -1,5 +1,11 @@
 import { LitElement, css, html } from 'lit';
 import { albumCover, type Album } from '../models/gallery.js';
+import {
+  albumCollection,
+  MEXICO_COLLECTIONS,
+} from '../models/album-editorial.js';
+import { ifDefined } from 'lit/directives/if-defined.js';
+import { photoSources } from '../models/photo-sources.js';
 import { albumPath } from '../navigation/routes.js';
 
 export class AlbumCard extends LitElement {
@@ -47,6 +53,16 @@ export class AlbumCard extends LitElement {
       transform: scale(1.025);
     }
 
+    @media (prefers-reduced-motion: reduce) {
+      img {
+        transition: none;
+      }
+      a:hover img,
+      a:focus-visible img {
+        transform: none;
+      }
+    }
+
     a:focus-visible {
       border-radius: 0.3rem;
       outline: 2px solid var(--color-accent);
@@ -66,6 +82,13 @@ export class AlbumCard extends LitElement {
       line-height: 1.05;
     }
 
+    .collection-label {
+      color: var(--color-accent);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
     p {
       margin: 0;
       color: var(--color-text-muted);
@@ -81,6 +104,10 @@ export class AlbumCard extends LitElement {
 
   render() {
     const cover = albumCover(this.album);
+    const collection = albumCollection(
+      this.album.country,
+      this.album.collection,
+    );
     const year = this.album.startDate.slice(0, 4);
     const count = this.album.photoOrder.filter(
       id => this.album.photos[id]?.visible,
@@ -90,17 +117,21 @@ export class AlbumCard extends LitElement {
         <a href=${albumPath(this.album.slug)} aria-label=${this.album.title}>
           <div class="image">
             ${
-              cover?.urls.grid
+              photoSources(cover).src
                 ? html`<img
-                    src=${cover.urls.grid}
-                    alt=${cover.altText || `Portada de ${this.album.title}`}
+                    src=${photoSources(cover).src}
+                    srcset=${ifDefined(photoSources(cover).srcset)}
+                    sizes="(max-width: 42rem) calc(100vw - 2rem), (max-width: 72rem) 45vw, 25rem"
+                    alt=""
                     loading="lazy"
+                    decoding="async"
                   />`
                 : ''
             }
           </div>
         </a>
         <div class="meta">
+          ${collection ? html`<p class="collection-label">${MEXICO_COLLECTIONS[collection]}</p>` : ''}
           <h2><a href=${albumPath(this.album.slug)}>${this.album.title}</a></h2>
           <p>
             ${[this.album.location, this.album.country, year]

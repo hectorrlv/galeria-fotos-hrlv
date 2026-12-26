@@ -89,10 +89,27 @@ export const pageStyles = css`
     text-underline-offset: 0.25rem;
   }
 
+  .text-link:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+    border-radius: 0.15rem;
+  }
+
   button,
   select,
   input,
   textarea {
     font: inherit;
+  }
+`;
+
+export const compactPageStyles = css`
+  .page {
+    gap: clamp(1.75rem, 4vw, 3.5rem);
+    padding-block: clamp(1.5rem, 4vw, 3.5rem);
+  }
+
+  .intro {
+    min-height: 0;
   }
 `;

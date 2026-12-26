@@ -328,3 +328,85 @@ test('a concurrent association and permanent deletion cannot leave a dangling re
     assert.ok(saved.private.photos?.p);
   else assert.equal(saved.private.photos?.p, undefined);
 });
+
+test('editorial sections survive draft saves and publish only public anchors under actual rules', async () => {
+  const current = album('a');
+  current.country = 'México';
+  current.collection = 'cdmx';
+  current.photos.hidden = {
+    ...p,
+    id: 'hidden',
+    visible: false,
+    originalPath: 'originals/hidden.jpg',
+  };
+  current.photos.end = {
+    ...p,
+    id: 'end',
+    visible: false,
+    originalPath: 'originals/end.jpg',
+  };
+  current.photoOrder = ['hidden', 'p', 'end'];
+  current.sections = {
+    city: {
+      title: 'Centro',
+      startPhotoId: 'hidden',
+      description: 'Texto público',
+    },
+    private: {
+      title: 'Secreto',
+      startPhotoId: 'end',
+      description: 'No difundir',
+    },
+  };
+  await set(ref(database, 'photoLikes/p'), { count: 0 });
+  const likesBefore = (await get(ref(database, 'photoLikes'))).val();
+  const edits: PhotoEdit[] = [
+    { photo: sharedPhoto(current.photos.hidden) },
+    { photo: sharedPhoto(current.photos.end) },
+  ];
+  const saved = await repo.saveAlbum(current, edits);
+  assert.equal(saved.sections?.city?.startPhotoId, 'hidden');
+  assert.equal(
+    (await get(ref(databases[1]!, 'editorial/public/albums/a/sections'))).val(),
+    null,
+  );
+  await repo.publishAlbum(saved, []);
+  const visible = (
+    await get(ref(databases[1]!, 'editorial/public/albums/a'))
+  ).val();
+  assert.equal(visible.collection, 'cdmx');
+  assert.equal(visible.sections.city.startPhotoId, 'p');
+  assert.equal(visible.sections.private, undefined);
+  assert.equal(visible.photos.hidden, undefined);
+  assert.equal(visible.photos.p.originalPath, undefined);
+  assert.deepEqual(visible.photoOrder, ['p']);
+  await assert.rejects(
+    repo.removeAlbumPhotos(saved, ['hidden']),
+    /fotografía de inicio/,
+  );
+  const other = await repo.associatePhotos(
+    {
+      ...createDraftAlbum(2),
+      id: 'b',
+      slug: 'b',
+      title: 'b',
+      description: 'Otro',
+    },
+    ['p'],
+  );
+  other.sections = {
+    separate: { title: 'Otra organización', startPhotoId: 'p' },
+  };
+  await repo.publishAlbum(other, []);
+  const fresh = (await get(ref(database, 'editorial'))).val();
+  assert.equal(fresh.public.albums.a.sections.city.title, 'Centro');
+  assert.equal(
+    fresh.public.albums.b.sections.separate.title,
+    'Otra organización',
+  );
+  assert.deepEqual((await get(ref(database, 'photoLikes'))).val(), likesBefore);
+  await assert.rejects(
+    get(ref(databases[1]!, 'editorial/private/albums/a/sections')),
+    /Permission denied/,
+  );
+});
