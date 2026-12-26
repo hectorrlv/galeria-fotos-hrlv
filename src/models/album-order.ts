@@ -3,12 +3,12 @@ import type { Album } from './gallery.js';
 export type AlbumSortOrder = 'date-desc' | 'date-asc';
 
 const tripDate = (value: string): number => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return Number.NaN;
   const date = new Date(`${value}T00:00:00Z`);
   return Number.isFinite(date.valueOf()) &&
     date.toISOString().slice(0, 10) === value
     ? date.valueOf()
-    : NaN;
+    : Number.NaN;
 };
 
 export const sortAlbums = (

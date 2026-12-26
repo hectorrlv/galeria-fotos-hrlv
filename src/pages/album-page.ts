@@ -339,6 +339,7 @@ export class AlbumPage extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this.initialPlaceHandled = false;
+    window.addEventListener(measurementEnabledEvent, this.onMeasurementEnabled);
     window.addEventListener('hashchange', this.handlePlaceHash);
     window.addEventListener('popstate', this.handleLocationChange);
     this.unsubscribe = this.repository.subscribePublicAlbums(albums => {
@@ -349,6 +350,11 @@ export class AlbumPage extends LitElement {
   }
 
   disconnectedCallback() {
+    window.removeEventListener(
+      measurementEnabledEvent,
+      this.onMeasurementEnabled,
+    );
+    this.measuredAlbumSlug = undefined;
     window.removeEventListener('hashchange', this.handlePlaceHash);
     window.removeEventListener('popstate', this.handleLocationChange);
     this.unsubscribe?.();
@@ -368,11 +374,12 @@ export class AlbumPage extends LitElement {
     }
   }
 
-  protected updated() {
+  private measureAlbumOpen() {
     if (this.measuredAlbumSlug === this.decodedSlug) return;
     this.measuredAlbumSlug = undefined;
     const album = this.currentAlbum;
-    if (album && trackAlbumOpen(album.slug)) this.measuredAlbumSlug = album.slug;
+    if (album && trackAlbumOpen(album.slug))
+      this.measuredAlbumSlug = album.slug;
   }
 
   render() {
@@ -600,6 +607,7 @@ export class AlbumPage extends LitElement {
   }
 
   protected updated() {
+    this.measureAlbumOpen();
     const album = this.albums.find(
       item => albumPath(item.slug) === location.pathname,
     );

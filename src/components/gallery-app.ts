@@ -29,7 +29,7 @@ export class GalleryApp extends LitElement {
   private readonly firebase = getFirebaseServices();
   private metadataPath = '';
 
-  static styles = [
+  static readonly styles = [
     themeStyles,
     css`
       :host {

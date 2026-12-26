@@ -2,6 +2,7 @@ import {
   albumCollection,
   albumPhotoRuns,
   MEXICO_COLLECTIONS,
+  type AlbumPhotoRun,
 } from './album-editorial.js';
 import { albumCover, type Album, type GalleryPhoto } from './gallery.js';
 
@@ -58,6 +59,88 @@ const albumContext = (album: Album) => {
     .join(' ');
 };
 
+const placeSearchHit = (
+  album: Album,
+  run: AlbumPhotoRun,
+  context: string,
+): GalleryHit | undefined => {
+  const { section, photos } = run;
+  if (!section || !photos[0]) return;
+  return {
+    kind: 'place',
+    album,
+    sectionId: run.id,
+    title: section.title,
+    searchTitle: searchText(section.title),
+    primary: searchText(
+      [section.title, section.description].filter(Boolean).join(' '),
+    ),
+    context,
+    cover: photos[0],
+    count: photos.length,
+  };
+};
+
+const photoSearchHit = (
+  album: Album,
+  photo: GalleryPhoto,
+  photoIndex: number,
+  context: string,
+  sectionTitle?: string,
+): GalleryHit | undefined => {
+  // Do not index generated filenames, original paths, private EXIF,
+  // credit, or other bookkeeping. Only explicitly public content.
+  const primary = searchText(
+    [photo.caption, photo.location, photo.takenAt?.slice(0, 4)]
+      .filter(Boolean)
+      .join(' '),
+  );
+  if (!primary) return;
+  return {
+    kind: 'photo',
+    album,
+    photo,
+    index: photoIndex,
+    searchTitle: searchText(photo.caption || photo.location),
+    primary,
+    context: searchText(context + ' ' + (sectionTitle ?? '')),
+    ...(sectionTitle === undefined ? {} : { sectionTitle }),
+  };
+};
+
+const albumSearchHits = (album: Album): GalleryHit[] => {
+  const context = searchText(albumContext(album));
+  const index: GalleryHit[] = [
+    {
+      kind: 'album',
+      album,
+      searchTitle: searchText(album.title),
+      primary: searchText(context + ' ' + (album.description ?? '')),
+      context: '',
+    },
+  ];
+  const seen = new Set<string>();
+  let position = 0;
+  for (const run of albumPhotoRuns(album)) {
+    const place = placeSearchHit(album, run, context);
+    if (place) index.push(place);
+    for (const photo of run.photos) {
+      const photoIndex = position++;
+      if (!photo.visible || seen.has(photo.id)) continue;
+      seen.add(photo.id);
+      const hit = photoSearchHit(
+        album,
+        photo,
+        photoIndex,
+        context,
+        run.section?.title,
+      );
+      if (hit) index.push(hit);
+    }
+  }
+  return index;
+};
+
 export const buildGallerySearchIndex = (
   albums: readonly Album[],
 ): GallerySearchIndex => {
@@ -66,58 +149,7 @@ export const buildGallerySearchIndex = (
   for (const album of albums) {
     if (album.status !== 'published' || seenAlbums.has(album.id)) continue;
     seenAlbums.add(album.id);
-    const context = searchText(albumContext(album));
-    const title = searchText(album.title);
-    index.push({
-      kind: 'album',
-      album,
-      searchTitle: title,
-      primary: searchText(context + ' ' + (album.description ?? '')),
-      context: '',
-    });
-    const seen = new Set<string>();
-    let position = 0;
-    for (const run of albumPhotoRuns(album)) {
-      if (run.section && run.photos[0])
-        index.push({
-          kind: 'place',
-          album,
-          sectionId: run.id,
-          title: run.section.title,
-          searchTitle: searchText(run.section.title),
-          primary: searchText(
-            [run.section.title, run.section.description]
-              .filter(Boolean)
-              .join(' '),
-          ),
-          context,
-          cover: run.photos[0],
-          count: run.photos.length,
-        });
-      for (const photo of run.photos) {
-        const photoIndex = position++;
-        if (!photo.visible || seen.has(photo.id)) continue;
-        seen.add(photo.id);
-        // Do not index generated filenames, original paths, private EXIF,
-        // credit, or other bookkeeping. Only explicitly public content.
-        const primary = searchText(
-          [photo.caption, photo.location, photo.takenAt?.slice(0, 4)]
-            .filter(Boolean)
-            .join(' '),
-        );
-        if (!primary) continue;
-        index.push({
-          kind: 'photo',
-          album,
-          photo,
-          index: photoIndex,
-          searchTitle: searchText(photo.caption || photo.location),
-          primary,
-          context: searchText(context + ' ' + (run.section?.title ?? '')),
-          ...(run.section ? { sectionTitle: run.section.title } : {}),
-        });
-      }
-    }
+    for (const hit of albumSearchHits(album)) index.push(hit);
   }
   return index;
 };

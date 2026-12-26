@@ -158,3 +158,44 @@ test('raw static metadata has safe fallback and noindex in the test build', asyn
   expect(robots).toContain('Disallow:');
   expect(robots).not.toContain('Sitemap:');
 });
+
+test('measurement activation refreshes the album without losing canonical metadata or photo links', async ({
+  page,
+}) => {
+  await page.goto('/album/canada-demo?foto=canada-demo-4');
+  await seed(page, 'album-page');
+  const album = page.locator('album-page');
+  const refreshed = await album.evaluate(async element => {
+    const target = element as HTMLElement & {
+      measuredAlbumSlug?: string;
+      requestUpdate(): void;
+      updateComplete: Promise<unknown>;
+    };
+    // Measurement is disabled in this local test. Set an old marker so the
+    // combined lifecycle must clear it after the consent event requests an update.
+    target.measuredAlbumSlug = 'old-album';
+    window.dispatchEvent(new Event('gallery-measurement-enabled'));
+    await target.updateComplete;
+    return target.measuredAlbumSlug === undefined;
+  });
+  expect(refreshed).toBe(true);
+  await expect(page).toHaveTitle('Canadá · Demostración | Galería HRLV');
+  await expect(page.locator('head link[rel=canonical]')).toHaveAttribute(
+    'href',
+    'https://galeria.hectorrlove.com/album/canada-demo',
+  );
+  await expect(
+    page.getByRole('dialog', { name: 'Visor de fotografías' }),
+  ).toBeVisible();
+  const removedListener = await album.evaluate(element => {
+    const target = element as HTMLElement & { requestUpdate(): void };
+    target.remove();
+    let didUpdate = false;
+    target.requestUpdate = () => {
+      didUpdate = true;
+    };
+    window.dispatchEvent(new Event('gallery-measurement-enabled'));
+    return !didUpdate;
+  });
+  expect(removedListener).toBe(true);
+});

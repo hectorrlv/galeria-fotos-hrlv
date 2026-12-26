@@ -186,3 +186,25 @@ test('photo links use opaque IDs and do not remount the album when the photo cha
     '/albumes?q=toronto',
   );
 });
+
+test('index preserves section order and visible photo positions, even without searchable metadata', () => {
+  const album = examples()[0]!;
+  const unindexed = album.photos['canada-demo-3']!;
+  unindexed.caption = '';
+  unindexed.location = '';
+  unindexed.takenAt = '';
+  const index = buildGallerySearchIndex([album, album]);
+  assert.equal(index.filter(hit => hit.kind === 'album').length, 1);
+  assert.deepEqual(
+    index.filter(hit => hit.kind === 'place').map(hit => hit.sectionId),
+    ['montreal', 'toronto', 'niagara'],
+  );
+  const photos = index.filter(hit => hit.kind === 'photo');
+  assert.ok(!photos.some(hit => hit.photo.id === unindexed.id));
+  assert.equal(photos.find(hit => hit.photo.id === 'canada-demo-4')?.index, 4);
+  assert.equal(photos.find(hit => hit.photo.id === 'canada-demo-6')?.index, 5);
+  assert.equal(
+    photos.find(hit => hit.photo.id === 'canada-demo-6')?.sectionTitle,
+    'Toronto',
+  );
+});
