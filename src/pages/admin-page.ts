@@ -72,6 +72,7 @@ export class AdminPage extends LitElement {
   private libraryPhotos: SharedPhoto[] = [];
   private deletingPhotoIds: string[] = [];
   private photoBaseline: Record<string, SharedPhoto> = {};
+  private readonly photoDatesBeingEdited = new Set<string>();
   private libraryOpen = false;
   private librarySearch = '';
   private librarySelection = new Set<string>();
@@ -359,6 +360,12 @@ export class AdminPage extends LitElement {
 
       .photo-fields .wide {
         grid-column: 1 / -1;
+      }
+
+      .photo-date-field {
+        display: grid;
+        align-content: start;
+        gap: 0.4rem;
       }
 
       .review-warning {
@@ -1202,7 +1209,7 @@ export class AdminPage extends LitElement {
         </p>
         ${this.photoInput(photo, 'Texto alternativo', 'altText', photo.altText, true)}
         ${this.photoInput(photo, 'Lugar', 'location', photo.location)}
-        ${this.photoInput(photo, 'Fecha', 'takenAt', photo.takenAt, false, 'date')}
+        ${this.renderPhotoDate(photo)}
         ${this.photoInput(photo, 'Pie de foto', 'caption', photo.caption)}
         <label>
           Posición del crédito
@@ -1500,6 +1507,7 @@ export class AdminPage extends LitElement {
     this.sectionAnchorSelection = '';
     this.draft = createDraftAlbum();
     this.photoBaseline = {};
+    this.photoDatesBeingEdited.clear();
     this.slugAutomatic = true;
     this.clearMessages();
     this.requestUpdate();
@@ -1508,6 +1516,7 @@ export class AdminPage extends LitElement {
   private selectAlbum(album: Album) {
     this.sectionAnchorSelection = '';
     this.draft = structuredClone(album);
+    this.photoDatesBeingEdited.clear();
     this.rememberPhotos(album);
     this.slugAutomatic = false;
     this.clearMessages();
@@ -1817,18 +1826,58 @@ export class AdminPage extends LitElement {
     </label>`;
   }
 
+  private renderPhotoDate(photo: GalleryPhoto) {
+    const unknown = !photo.takenAt && !this.photoDatesBeingEdited.has(photo.id);
+    return html`<div class="photo-date-field">
+      <label class="checkbox">
+        <input
+          type="checkbox"
+          .checked=${unknown}
+          @change=${(event: Event) => {
+            if ((event.currentTarget as HTMLInputElement).checked) {
+              photo.takenAt = '';
+              this.photoDatesBeingEdited.delete(photo.id);
+            } else {
+              this.photoDatesBeingEdited.add(photo.id);
+            }
+            this.requestUpdate();
+          }}
+        />
+        Sin fecha
+      </label>
+      ${
+        unknown
+          ? nothing
+          : html`<label>
+              Fecha
+              <input
+                type="date"
+                .value=${photo.takenAt}
+                required
+                @input=${(event: Event) => {
+                  this.photoDatesBeingEdited.add(photo.id);
+                  photo.takenAt = (
+                    event.currentTarget as HTMLInputElement
+                  ).value;
+                  this.requestUpdate();
+                }}
+              />
+            </label>`
+      }
+    </div>`;
+  }
+
   private photoInput(
     photo: GalleryPhoto,
     label: string,
-    name: 'altText' | 'location' | 'takenAt' | 'caption',
+    name: 'altText' | 'location' | 'caption',
     value: string,
     required = false,
-    type = 'text',
   ) {
     return html`<label>
       ${label}
       <input
-        type=${type}
+        type="text"
         .value=${value}
         ?required=${required}
         @input=${(event: Event) => {
@@ -1856,6 +1905,7 @@ export class AdminPage extends LitElement {
           ? await this.repository.publishAlbum(album, this.albums, edits)
           : await this.repository.saveAlbum(album, edits);
         this.draft = saved;
+        this.photoDatesBeingEdited.clear();
         this.rememberPhotos(saved);
         this.slugAutomatic = false;
       },
