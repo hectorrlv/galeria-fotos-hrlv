@@ -400,3 +400,60 @@ test('single-photo recovery on a published album waits for Save changes and reac
   expect(saved!.edits[0]!.previous!.location).toBe('');
   expect(saved!.edits[0]!.photo.location).toBe('Madrid, España');
 });
+
+test('published albums can save unknown photo dates without browser date validation', async ({
+  page,
+}) => {
+  const album = makeAlbum([
+    { ...makePhoto('unknown'), takenAt: '' },
+    makePhoto('known'),
+  ]);
+  album.status = 'published';
+  const admin = await mount(page, album);
+  const unknown = admin.locator('.photo-card').nth(0);
+  const known = admin.locator('.photo-card').nth(1);
+  await expect(
+    unknown.getByRole('checkbox', { name: 'Sin fecha' }),
+  ).toBeChecked();
+  await expect(unknown.getByLabel('Fecha', { exact: true })).toHaveCount(0);
+  await expect(known.getByLabel('Fecha', { exact: true })).toHaveValue(
+    '2020-02-03',
+  );
+  await admin
+    .getByRole('button', { name: 'Guardar cambios', exact: true })
+    .click();
+  await expect(
+    admin.getByText('Cambios publicados.', { exact: true }),
+  ).toBeVisible();
+  expect((await readSaves(admin))[0]!.album.photos.unknown!.takenAt).toBe('');
+  expect((await readSaves(admin))[0]!.album.photos.known!.takenAt).toBe(
+    '2020-02-03',
+  );
+});
+
+test('photo dates can be explicitly assigned or cleared without inventing values', async ({
+  page,
+}) => {
+  const album = makeAlbum([
+    { ...makePhoto('unknown'), takenAt: '' },
+    makePhoto('known'),
+  ]);
+  album.status = 'published';
+  const admin = await mount(page, album);
+  const unknown = admin.locator('.photo-card').nth(0);
+  const known = admin.locator('.photo-card').nth(1);
+  await unknown.getByRole('checkbox', { name: 'Sin fecha' }).uncheck();
+  await unknown.getByLabel('Fecha', { exact: true }).fill('2015-07-21');
+  await known.getByRole('checkbox', { name: 'Sin fecha' }).check();
+  await expect(known.getByLabel('Fecha', { exact: true })).toHaveCount(0);
+  await admin
+    .getByRole('button', { name: 'Guardar cambios', exact: true })
+    .click();
+  await expect(
+    admin.getByText('Cambios publicados.', { exact: true }),
+  ).toBeVisible();
+  const saved = (await readSaves(admin))[0]!;
+  expect(saved.album.photos.unknown!.takenAt).toBe('2015-07-21');
+  expect(saved.album.photos.known!.takenAt).toBe('');
+  expect(saved.edits).toHaveLength(2);
+});
